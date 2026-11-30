@@ -22,6 +22,9 @@ Commands:
   /phone alerts on|off   also send the phone every alert the bot sends you here
   /phone sounds          send the adhan recordings here, to save onto your phone
   /phone times           send the phone the coming adhan times now, and show them
+  /phone file NAME       send a command centre file here, e.g. /phone file adhan.py
+  /phone fetch           try reading the mosque's timetable page like a browser, and
+                         send the page here (to fix website problems remotely)
   /phone newtopic        make a new private topic (then update the app)
 
 Other modules can send to the phone too:  bot.phone.push("alert", "Title", "Text")
@@ -43,6 +46,13 @@ PING_EVERY = 3600
 SCHEDULE_EVERY = 6 * 3600
 SCHEDULE_DAYS = 3
 WATCH_EVERY = 3
+TIMETABLE = "https://www.sparkbrookmasjid.co.uk/timetable/"
+BROWSER = {
+    "User-Agent": "Mozilla/5.0 (Linux; Android 15; SM-F966B) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-GB,en;q=0.9",
+}
 AUDIO = {".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".flac", ".webm"}
 
 
@@ -281,6 +291,61 @@ class Phone:
             except Exception as problem:
                 msg.reply(f"Couldn't send {path.name}: {problem}")
 
+    def send_file(self, msg, name):
+        """Send a file from the command centre's folder (and only from there)."""
+        name = name.strip().strip("/")
+        if not name:
+            return msg.reply("Which file? e.g. /phone file adhan.py")
+        root = APP.resolve()
+        exact = (root / name).resolve()
+        if exact.is_file() and root in exact.parents:
+            found = [exact]
+        else:
+            found = [p for p in sorted(root.rglob(Path(name).name)) if p.is_file()]
+        if not found:
+            return msg.reply(f"No file called {name} in the command centre's folder.")
+        for path in found[:3]:
+            if path.stat().st_size > 45 * 1024 * 1024:
+                msg.reply(f"{path.name} is too big for Telegram.")
+                continue
+            try:
+                msg.reply_file(str(path), str(path.relative_to(root)))
+            except Exception as problem:
+                msg.reply(f"Couldn't send {path.name}: {problem}")
+
+    def fetch_test(self, msg):
+        """Read the timetable page two ways and report which works."""
+        import urllib.error
+        results, page = [], None
+        for label, headers in (("plain", {"User-Agent": "Python-urllib"}), ("like a browser", BROWSER)):
+            try:
+                request = urllib.request.Request(TIMETABLE, headers=headers)
+                with urllib.request.urlopen(request, timeout=30) as reply:
+                    body = reply.read().decode("utf-8", "replace")
+                ok = "time table" in body.lower() or "timetable" in body.lower()
+                captcha = "captcha" in body.lower()
+                results.append(f"{label}: answered ({len(body) // 1024} KB)"
+                               + (", security check page" if captcha else "")
+                               + ("" if ok else ", but no timetable in it"))
+                if page is None or label != "plain":
+                    page = body
+            except urllib.error.HTTPError as problem:
+                results.append(f"{label}: refused ({problem.code} {problem.reason})")
+            except Exception as problem:
+                results.append(f"{label}: failed ({problem})")
+            time.sleep(3)
+        msg.reply("🕌 Reading the mosque's timetable page from the command centre:\n"
+                  + "\n".join(results))
+        if page:
+            work = APP / "work"
+            work.mkdir(parents=True, exist_ok=True)
+            saved = work / "timetable-page.html"
+            saved.write_text(page)
+            try:
+                msg.reply_file(str(saved), "The timetable page as the command centre sees it")
+            except Exception as problem:
+                msg.reply(f"Saved it, but couldn't send it: {problem}")
+
     def command(self, msg, args):
         words = args.lower().split()
         word = words[0] if words else ""
@@ -305,6 +370,11 @@ class Phone:
                              if self.state["alerts"] else "Bot alerts stay in Telegram only.")
         if word == "sounds":
             return self.sounds(msg)
+        if word == "file":
+            return self.send_file(msg, args.split(None, 1)[1] if len(args.split()) > 1 else "")
+        if word == "fetch":
+            msg.reply("Trying the mosque's website (about 30 seconds)…")
+            return threading.Thread(target=self.fetch_test, args=(msg,), daemon=True).start()
         if word in ("times", "schedule"):
             try:
                 adhan = json.loads(ADHAN_STATE.read_text())
