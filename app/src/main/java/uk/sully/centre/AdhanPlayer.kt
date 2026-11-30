@@ -36,7 +36,7 @@ object AdhanPlayer {
         val app = context.applicationContext
         stop(app)
         val sound = file(app, prayer == "fajr")
-            ?: return "No adhan sound chosen yet. Open Centre Alerts and choose one."
+            ?: return "No adhan sound chosen yet. Open Amaanah › More and choose one."
         val am = app.getSystemService(AudioManager::class.java)
         if (am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION) {
             return "You were on a call, so it didn't play out loud."

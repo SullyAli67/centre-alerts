@@ -23,6 +23,45 @@ import java.io.File
 
 class MainActivity : Activity() {
     private lateinit var s: Settings
+    private lateinit var home: HomeScreen
+    private var tab = "home"
+    private val tabList = listOf(
+        Triple("home", "🏠", "Home"), Triple("control", "🎛️", "Control"),
+        Triple("family", "👨‍👩‍👧", "Family"), Triple("watch", "🎬", "Watch"), Triple("more", "⚙️", "More"),
+    )
+
+    private fun buildTabs() {
+        val bar = v<android.widget.LinearLayout>(R.id.tabs)
+        bar.removeAllViews()
+        for ((key, icon, label) in tabList) {
+            val chosen = key == tab
+            bar.addView(TextView(this).apply {
+                text = "$icon\n$label"
+                textSize = 12f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(Ui.color(this@MainActivity, if (chosen) R.color.green else R.color.muted))
+                if (chosen) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(0, Ui.dp(this@MainActivity, 4), 0, Ui.dp(this@MainActivity, 4))
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, -2, 1f)
+                setOnClickListener { showTab(key) }
+            })
+        }
+    }
+
+    private fun showTab(key: String) {
+        tab = key
+        mapOf("home" to R.id.pageHome, "control" to R.id.pageControl, "family" to R.id.pageFamily,
+            "watch" to R.id.pageWatch, "more" to R.id.pageMore).forEach { (k, id) ->
+            findViewById<android.view.View>(id).visibility = if (k == key) android.view.View.VISIBLE else android.view.View.GONE
+        }
+        buildTabs()
+        refresh()
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 30) home.refresh(force = true)
+    }
     private val ticker = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -40,8 +79,25 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-        padForSystemBars(findViewById(R.id.root))
+        setContentView(R.layout.activity_shell)
+        padForSystemBars(findViewById(R.id.shell))
+        layoutInflater.inflate(R.layout.activity_main, findViewById(R.id.pageMore), true)
+        home = HomeScreen(this)
+        v<android.widget.FrameLayout>(R.id.pageHome).addView(home.view)
+        v<android.widget.FrameLayout>(R.id.pageControl).addView(ComingSoon.build(this, "Control",
+            "Everything the command centre does, without Telegram.",
+            listOf("Heating, lights, plugs and scenes", "Both TVs, and which one to use",
+                "Sounds, recitations and the mice sound", "Automatic settings you can switch on and off",
+                "Downloads from YouTube and Real-Debrid")))
+        v<android.widget.FrameLayout>(R.id.pageFamily).addView(ComingSoon.build(this, "Family",
+            "Run the house together.",
+            listOf("Shared lists: shopping, to-dos, packing", "Tasks for each other, with reminders",
+                "Baby log: feeds, nappies, sleep, growth, milestones", "Splitting costs and a simple budget",
+                "Games to play between your phones")))
+        v<android.widget.FrameLayout>(R.id.pageWatch).addView(ComingSoon.build(this, "Watch",
+            "Your films and videos from the command centre.",
+            listOf("Browse the film library", "Play on this phone, or send to a TV", "Followed channels' new episodes")))
+        buildTabs()
         Schedule.arm(this)
         s = Settings(this)
         Notifier.setup(this)
@@ -144,6 +200,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        home.refresh(force = true)
         ticker.post(tick)
     }
 
@@ -153,6 +210,11 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
+        home.refresh()
+        // Keep the More tab's mode buttons in step with the Home tab's.
+        val group = v<RadioGroup>(R.id.modeGroup)
+        val want = modeIds[s.mode] ?: R.id.modeAuto
+        if (group.checkedRadioButtonId != want) group.check(want)
         val mode = Modes.effective(this)
         val doing = when (mode) {
             "home" -> "the adhan plays in full"
@@ -186,13 +248,13 @@ class MainActivity : Activity() {
 
         val ok = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         v<TextView>(R.id.batteryText).text = if (ok) {
-            "✓ Allowed to run in the background. Also check Settings › Battery › Background usage limits, and add Centre Alerts to “Never sleeping apps”."
+            "✓ Allowed to run in the background. Also check Settings › Battery › Background usage limits, and add Amaanah to “Never sleeping apps”."
         } else {
             "Samsung may put the app to sleep, and then the adhan arrives late or not at all. Tap below and choose Allow."
         }
 
         v<TextView>(R.id.logText).text = s.log.joinToString("\n").ifBlank { "Nothing yet." }
-        v<TextView>(R.id.versionText).text = "Centre Alerts version " +
+        v<TextView>(R.id.versionText).text = "Amaanah version " +
             packageManager.getPackageInfo(packageName, 0).versionName
     }
 

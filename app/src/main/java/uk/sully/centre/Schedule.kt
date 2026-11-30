@@ -77,6 +77,29 @@ object Schedule {
         return out.sortedBy { it.first }
     }
 
+    /** Today's adhan times (prayer, "HH:MM", time in ms), passed ones included. */
+    fun today(context: Context): List<Triple<String, String, Long>> {
+        val text = prefs(context).getString("json", null) ?: return emptyList()
+        val date = day(System.currentTimeMillis())
+        val times = try { JSONObject(text).getJSONObject("days").optJSONObject(date) } catch (_: Exception) { null }
+            ?: return emptyList()
+        val ymd = date.split("-").map { it.toInt() }
+        return order.mapNotNull { prayer ->
+            val hm = times.optString(prayer, "").split(":")
+            if (hm.size < 2) return@mapNotNull null
+            val cal = Calendar.getInstance()
+            try {
+                cal.set(ymd[0], ymd[1] - 1, ymd[2], hm[0].toInt(), hm[1].toInt(), 0)
+            } catch (_: NumberFormatException) { return@mapNotNull null }
+            cal.set(Calendar.MILLISECOND, 0)
+            Triple(prayer, "${hm[0].padStart(2, '0')}:${hm[1]}", cal.timeInMillis)
+        }
+    }
+
+    fun mosque(context: Context): String = try {
+        JSONObject(prefs(context).getString("json", "{}")!!).optString("mosque", "")
+    } catch (_: Exception) { "" }
+
     fun next(context: Context): Pair<Long, String>? {
         val played = prefs(context).getStringSet("played", emptySet()) ?: emptySet()
         return upcoming(context).firstOrNull { "${day(it.first)}|${it.second}" !in played }

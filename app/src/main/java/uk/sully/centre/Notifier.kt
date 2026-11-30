@@ -74,7 +74,7 @@ object Notifier {
 
     fun service(context: Context): Notification {
         val s = Settings(context)
-        return builder(context, SERVICE, "Centre Alerts · ${Modes.describe(context)}", s.status)
+        return builder(context, SERVICE, "Amaanah · Adhan: ${Modes.describe(context)}", s.status)
             .setOngoing(true)
             .setShowWhen(false)
             .build()

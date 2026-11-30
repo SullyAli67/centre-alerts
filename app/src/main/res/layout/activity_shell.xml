@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/shell"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/page"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/pages"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <FrameLayout android:id="@+id/pageHome" android:layout_width="match_parent" android:layout_height="match_parent" />
+        <FrameLayout android:id="@+id/pageControl" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" />
+        <FrameLayout android:id="@+id/pageFamily" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" />
+        <FrameLayout android:id="@+id/pageWatch" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" />
+        <FrameLayout android:id="@+id/pageMore" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/tabs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/card"
+        android:elevation="8dp"
+        android:orientation="horizontal"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp" />
+</LinearLayout>
