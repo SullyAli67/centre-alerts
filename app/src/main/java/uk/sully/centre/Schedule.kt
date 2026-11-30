@@ -139,14 +139,16 @@ class AlarmReceiver : BroadcastReceiver() {
 
 /** Keep a screen's content clear of the status bar and the navigation bar. */
 fun padForSystemBars(view: View) {
+    val l = view.paddingLeft; val t = view.paddingTop; val r = view.paddingRight; val b = view.paddingBottom
     view.setOnApplyWindowInsetsListener { v, insets ->
         if (Build.VERSION.SDK_INT >= 30) {
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                or WindowInsets.Type.tappableElement())
+            v.setPadding(l + bars.left, t + bars.top, r + bars.right, b + bars.bottom)
         } else {
             @Suppress("DEPRECATION")
-            v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
-                insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            v.setPadding(l + insets.systemWindowInsetLeft, t + insets.systemWindowInsetTop,
+                r + insets.systemWindowInsetRight, b + insets.systemWindowInsetBottom)
         }
         insets
     }

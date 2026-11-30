@@ -34,8 +34,13 @@ class QiblaMapActivity : Activity() {
                 pending?.let(::send)
             }
         }
-        setContentView(web)
-        padForSystemBars(web)
+        // A WebView ignores its own padding, so it sits inside a frame that is padded
+        // clear of the status bar, the navigation bar and the Fold's taskbar.
+        val frame = android.widget.FrameLayout(this)
+        frame.setBackgroundColor(android.graphics.Color.parseColor("#FFF8E7"))
+        frame.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
+        setContentView(frame)
+        padForSystemBars(frame)
         web.loadUrl("file:///android_asset/qibla.html")
 
         val fine = Manifest.permission.ACCESS_FINE_LOCATION
