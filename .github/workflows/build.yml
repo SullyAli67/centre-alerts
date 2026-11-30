@@ -57,18 +57,18 @@ jobs:
           fi
 
       - name: Name it
-        run: cp app/build/outputs/apk/release/app-release.apk CentreAlerts-${{ github.run_number }}.apk
+        run: cp app/build/outputs/apk/release/app-release.apk Amaanah-${{ github.run_number }}.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: CentreAlerts-${{ github.run_number }}
-          path: CentreAlerts-${{ github.run_number }}.apk
+          name: Amaanah-${{ github.run_number }}
+          path: Amaanah-${{ github.run_number }}.apk
 
       - name: Publish as a release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Centre Alerts ${{ github.run_number }}
+          name: Amaanah ${{ github.run_number }}
           make_latest: true
-          files: CentreAlerts-${{ github.run_number }}.apk
+          files: Amaanah-${{ github.run_number }}.apk
           body: Open this page on your phone and tap the .apk file below to download and install it.

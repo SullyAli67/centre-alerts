@@ -1,4 +1,4 @@
-# Centre Alerts
+# Amaanah (formerly Centre Alerts)
 
 A small Android app that receives prayer-time alerts and other messages from a
 home command centre (a Telegram bot running on a spare phone).
