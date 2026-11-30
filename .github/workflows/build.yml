@@ -1,0 +1,54 @@
+name: Build app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build the app file
+        run: |
+          set -o pipefail
+          gradle --no-daemon assembleRelease 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" != "0" ]; then
+            # Show each compile error as an annotation, readable from the API.
+            grep -E "^(e: |ERROR:|.*error:|.*What went wrong)" -A2 build.log | head -40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+
+      - name: Name it
+        run: cp app/build/outputs/apk/release/app-release.apk CentreAlerts-${{ github.run_number }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CentreAlerts-${{ github.run_number }}
+          path: CentreAlerts-${{ github.run_number }}.apk
+
+      - name: Publish as a release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Centre Alerts ${{ github.run_number }}
+          make_latest: true
+          files: CentreAlerts-${{ github.run_number }}.apk
+          body: Open this page on your phone and tap the .apk file below to download and install it.

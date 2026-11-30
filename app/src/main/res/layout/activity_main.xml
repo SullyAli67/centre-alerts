@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Centre Alerts"
+            android:textColor="@color/green"
+            android:textSize="28sp"
+            android:textStyle="bold"
+            android:layout_marginTop="8dp" />
+
+        <TextView
+            android:id="@+id/statusText"
+            style="@style/Body"
+            android:layout_marginBottom="14dp"
+            android:textSize="15sp" />
+
+        <!-- Mode -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/Heading" android:text="Mode" />
+            <RadioGroup
+                android:id="@+id/modeGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <RadioButton android:id="@+id/modeAuto" style="@style/Radio"
+                    android:text="Auto — full adhan on home Wi-Fi, notification elsewhere" />
+                <RadioButton android:id="@+id/modeHome" style="@style/Radio"
+                    android:text="Home — always play the full adhan" />
+                <RadioButton android:id="@+id/modeOut" style="@style/Radio"
+                    android:text="Out — a notification with a Play button" />
+                <RadioButton android:id="@+id/modeSilent" style="@style/Radio"
+                    android:text="Silent — shown quietly, no sound" />
+            </RadioGroup>
+            <TextView android:id="@+id/homeText" style="@style/Body" android:layout_marginTop="8dp" />
+            <Button android:id="@+id/setHome" style="@style/Btn" android:text="This Wi-Fi is my home" />
+            <TextView style="@style/Body" android:layout_marginTop="8dp"
+                android:text="Tip: add the “Adhan mode” button to your swipe-down Quick Settings panel to change mode with one tap." />
+        </LinearLayout>
+
+        <!-- Sounds -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/Heading" android:text="Adhan sound" />
+            <TextView android:id="@+id/adhanText" style="@style/Body" />
+            <Button android:id="@+id/pickAdhan" style="@style/Btn" android:text="Choose the adhan" />
+            <TextView android:id="@+id/fajrText" style="@style/Body" android:layout_marginTop="10dp" />
+            <Button android:id="@+id/pickFajr" style="@style/Btn" android:text="Choose a Fajr adhan (optional)" />
+            <TextView android:id="@+id/volumeText" style="@style/Body" android:layout_marginTop="12dp" />
+            <SeekBar android:id="@+id/volumeBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="100" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="8dp">
+                <Button android:id="@+id/testAdhan" style="@style/Btn"
+                    android:layout_width="0dp" android:layout_weight="1"
+                    android:text="▶ Test adhan" />
+                <Button android:id="@+id/stop" style="@style/Btn"
+                    android:layout_width="0dp" android:layout_weight="1"
+                    android:text="■ Stop" />
+            </LinearLayout>
+            <Button android:id="@+id/outSound" style="@style/Btn"
+                android:text="Change the Out-mode notification sound" />
+        </LinearLayout>
+
+        <!-- What to receive -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/Heading" android:text="Send to this phone" />
+            <Switch android:id="@+id/adhanSwitch" style="@style/Radio" android:text="Adhan" />
+            <Switch android:id="@+id/recitationSwitch" style="@style/Radio" android:text="Recitations" />
+            <Switch android:id="@+id/alertsSwitch" style="@style/Radio" android:text="Other alerts (heating, doorbell, downloads…)" />
+            <Button android:id="@+id/testNotif" style="@style/Btn" android:text="Test a notification" />
+        </LinearLayout>
+
+        <!-- Connection -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/Heading" android:text="Connection" />
+            <TextView style="@style/Body"
+                android:text="Send /phone to your command centre bot. It replies with the topic: a private name that links this app to it. Paste it here." />
+            <EditText android:id="@+id/topicEdit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Topic, e.g. centre-1a2b3c4d5e6f7a8b"
+                android:inputType="text"
+                android:singleLine="true" />
+            <EditText android:id="@+id/serverEdit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Relay address"
+                android:inputType="textUri"
+                android:singleLine="true" />
+            <Button android:id="@+id/save" style="@style/Btn" android:text="Save and connect" />
+            <TextView android:id="@+id/seenText" style="@style/Body" android:layout_marginTop="8dp" />
+        </LinearLayout>
+
+        <!-- Battery -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/Heading" android:text="Keep it running" />
+            <TextView android:id="@+id/batteryText" style="@style/Body" />
+            <Button android:id="@+id/battery" style="@style/Btn" android:text="Allow it to run in the background" />
+        </LinearLayout>
+
+        <!-- Log -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/Heading" android:text="Recent" />
+            <TextView android:id="@+id/logText" style="@style/Body"
+                android:fontFamily="monospace"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

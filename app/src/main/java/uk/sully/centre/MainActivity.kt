@@ -1,0 +1,225 @@
+package uk.sully.centre
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.OpenableColumns
+import android.provider.Settings as AndroidSettings
+import android.widget.Button
+import android.widget.EditText
+import android.widget.RadioGroup
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import java.io.File
+
+class MainActivity : Activity() {
+    private lateinit var s: Settings
+    private val ticker = Handler(Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            refresh()
+            ticker.postDelayed(this, 3_000)
+        }
+    }
+
+    private val modeIds = mapOf(
+        "auto" to R.id.modeAuto, "home" to R.id.modeHome,
+        "out" to R.id.modeOut, "silent" to R.id.modeSilent,
+    )
+
+    private fun <T : android.view.View> v(id: Int): T = findViewById(id)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+        s = Settings(this)
+        Notifier.setup(this)
+
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+
+        // Mode
+        val group = v<RadioGroup>(R.id.modeGroup)
+        group.check(modeIds[s.mode] ?: R.id.modeAuto)
+        group.setOnCheckedChangeListener { _, id ->
+            s.mode = modeIds.entries.firstOrNull { it.value == id }?.key ?: "auto"
+            Notifier.updateService(this)
+            refresh()
+        }
+        v<Button>(R.id.setHome).setOnClickListener {
+            val print = HomeNet.fingerprint(this)
+            if (print == null) {
+                toast("Connect to your home Wi-Fi first.")
+            } else {
+                s.homeNet = print
+                toast("Saved. This Wi-Fi now counts as home.")
+                Notifier.updateService(this)
+                refresh()
+            }
+        }
+
+        // Sounds
+        v<Button>(R.id.pickAdhan).setOnClickListener { pick(PICK_ADHAN) }
+        v<Button>(R.id.pickFajr).setOnClickListener { pick(PICK_FAJR) }
+        val bar = v<SeekBar>(R.id.volumeBar)
+        bar.progress = s.volume
+        bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(b: SeekBar, value: Int, fromUser: Boolean) {
+                if (fromUser) { s.volume = value; refresh() }
+            }
+            override fun onStartTrackingTouch(b: SeekBar) {}
+            override fun onStopTrackingTouch(b: SeekBar) {}
+        })
+        v<Button>(R.id.testAdhan).setOnClickListener {
+            val problem = AdhanPlayer.play(this, null)
+            if (problem != null) toast(problem)
+        }
+        v<Button>(R.id.stop).setOnClickListener { AdhanPlayer.stop(this) }
+        v<Button>(R.id.outSound).setOnClickListener {
+            startActivity(Intent(AndroidSettings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, packageName)
+                .putExtra(AndroidSettings.EXTRA_CHANNEL_ID, Notifier.ADHAN))
+        }
+
+        // What to receive
+        fun switch(id: Int, value: Boolean, save: (Boolean) -> Unit) {
+            val sw = v<Switch>(id)
+            sw.isChecked = value
+            sw.setOnCheckedChangeListener { _, on -> save(on) }
+        }
+        switch(R.id.adhanSwitch, s.adhanOn) { s.adhanOn = it }
+        switch(R.id.recitationSwitch, s.recitationOn) { s.recitationOn = it }
+        switch(R.id.alertsSwitch, s.alertsOn) { s.alertsOn = it }
+        v<Button>(R.id.testNotif).setOnClickListener {
+            Notifier.adhanOut(this, null, "Test", "This is how the adhan looks in Out mode. Tap Play to hear it.")
+        }
+
+        // Connection
+        val topic = v<EditText>(R.id.topicEdit)
+        val server = v<EditText>(R.id.serverEdit)
+        topic.setText(s.topic)
+        server.setText(s.server)
+        v<Button>(R.id.save).setOnClickListener {
+            val t = topic.text.toString().trim()
+            if (t.isNotEmpty() && !Regex("[-_A-Za-z0-9]{1,64}").matches(t)) {
+                return@setOnClickListener toast("A topic is letters, numbers, - and _ only.")
+            }
+            if (t != s.topic) s.lastId = null
+            s.topic = t
+            s.server = server.text.toString().ifBlank { "https://ntfy.sh" }
+            ListenerService.start(this, ListenerService.RECONNECT)
+            toast("Saved. Connecting…")
+        }
+
+        // Battery
+        v<Button>(R.id.battery).setOnClickListener {
+            try {
+                startActivity(Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+                startActivity(Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }
+        }
+
+        ListenerService.start(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ticker.post(tick)
+    }
+
+    override fun onPause() {
+        ticker.removeCallbacks(tick)
+        super.onPause()
+    }
+
+    private fun refresh() {
+        val mode = Modes.effective(this)
+        val doing = when (mode) {
+            "home" -> "the adhan plays in full"
+            "out" -> "you get a notification"
+            else -> "messages arrive silently"
+        }
+        v<TextView>(R.id.statusText).text = "${s.status} · ${Modes.describe(this)}: $doing."
+
+        v<TextView>(R.id.homeText).text = when {
+            s.homeNet == null -> "Home Wi-Fi not set yet. At home, tap the button below."
+            HomeNet.atHome(this) -> "You're on your home Wi-Fi now."
+            else -> "You're not on your home Wi-Fi now."
+        }
+
+        v<TextView>(R.id.adhanText).text = "Adhan: " + (s.adhanName ?: "none chosen yet")
+        v<TextView>(R.id.fajrText).text = "Fajr: " + (s.fajrName ?: "uses the adhan above")
+        v<TextView>(R.id.volumeText).text = "Volume: ${s.volume}% (plays even on silent)"
+
+        v<TextView>(R.id.seenText).text = if (s.lastSeen == 0L) {
+            "No check-in from the command centre yet."
+        } else {
+            val mins = (System.currentTimeMillis() - s.lastSeen) / 60_000
+            "Command centre last checked in " + when {
+                mins < 1 -> "just now."
+                mins < 120 -> "$mins min ago."
+                else -> "${mins / 60} hours ago."
+            }
+        }
+
+        val ok = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        v<TextView>(R.id.batteryText).text = if (ok) {
+            "✓ Allowed to run in the background. Also check Settings › Battery › Background usage limits, and add Centre Alerts to “Never sleeping apps”."
+        } else {
+            "Samsung may put the app to sleep, and then the adhan arrives late or not at all. Tap below and choose Allow."
+        }
+
+        v<TextView>(R.id.logText).text = s.log.joinToString("\n").ifBlank { "Nothing yet." }
+    }
+
+    private fun pick(code: Int) {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("audio/*")
+        startActivityForResult(i, code)
+    }
+
+    @Deprecated("Activity result API is in AndroidX, which this app doesn't use")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        if (resultCode != RESULT_OK) return
+        val target = File(filesDir, if (requestCode == PICK_FAJR) "fajr" else "adhan")
+        try {
+            // Keep our own copy, so it still works if the original is moved or deleted.
+            contentResolver.openInputStream(uri)!!.use { input ->
+                target.outputStream().use { input.copyTo(it) }
+            }
+        } catch (e: Exception) {
+            return toast("Couldn't read that file.")
+        }
+        var name = "chosen"
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) name = it.getString(0) ?: name
+        }
+        if (requestCode == PICK_FAJR) s.fajrName = name else s.adhanName = name
+        toast("Saved $name")
+        refresh()
+    }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+
+    companion object {
+        private const val PICK_ADHAN = 21
+        private const val PICK_FAJR = 22
+    }
+}
