@@ -23,7 +23,23 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
+      - name: Get the signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/centre.jks
+          else
+            # No saved key yet: make a temporary one (updates then need a reinstall).
+            keytool -genkeypair -keystore app/centre.jks -storetype PKCS12 \
+              -storepass centrealerts -keypass centrealerts -alias centre \
+              -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Centre Alerts"
+          fi
+
       - name: Build the app file
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           set -o pipefail
           gradle --no-daemon assembleRelease 2>&1 | tee build.log

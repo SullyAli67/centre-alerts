@@ -22,9 +22,11 @@ android {
     signingConfigs {
         create("release") {
             storeFile = file("centre.jks")
-            storePassword = "centrealerts"
+            // A saved key can live in hidden GitHub secrets; otherwise the build makes a temporary one.
+            val password = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() } ?: "centrealerts"
+            storePassword = password
             keyAlias = "centre"
-            keyPassword = "centrealerts"
+            keyPassword = password
         }
     }
 
