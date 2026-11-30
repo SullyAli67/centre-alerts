@@ -25,6 +25,12 @@
             android:layout_marginBottom="14dp"
             android:textSize="15sp" />
 
+        <Button
+            android:id="@+id/qibla"
+            style="@style/Btn"
+            android:layout_marginBottom="14dp"
+            android:text="🧭  Qibla finder" />
+
         <!-- Mode -->
         <LinearLayout style="@style/Card">
             <TextView style="@style/Heading" android:text="Mode" />

@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Centre Alerts</string>
     <string name="tile_label">Adhan mode</string>
+    <string name="qibla">Qibla</string>
 </resources>

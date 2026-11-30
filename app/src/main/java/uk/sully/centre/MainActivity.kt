@@ -50,6 +50,10 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
 
+        v<Button>(R.id.qibla).setOnClickListener {
+            startActivity(Intent(this, QiblaActivity::class.java))
+        }
+
         // Mode
         val group = v<RadioGroup>(R.id.modeGroup)
         group.check(modeIds[s.mode] ?: R.id.modeAuto)
