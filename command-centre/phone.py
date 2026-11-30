@@ -97,8 +97,12 @@ def clock(value):
     return f"{hours:02d}:{minutes:02d}" if 0 <= hours < 24 and 0 <= minutes < 60 else None
 
 
-def timetable(adhan):
-    """The next few days' adhan times, respecting /adhan off, skip and per-prayer switches."""
+def timetable(adhan, module=None):
+    """The next few days' adhan times, respecting /adhan off, skip and per-prayer switches.
+
+    module is the running adhan module (bot.adhan). Asking it gives exactly the times the
+    command centre will play, including days it works out from the sun when the mosque's
+    website is down. Without it, only days stored from the website are sent."""
     if not adhan.get("on", True):
         return {}
     days = adhan.get("days") or {}
@@ -106,17 +110,23 @@ def timetable(adhan):
     skip = str(adhan.get("skip") or "")
     out = {}
     for ahead in range(SCHEDULE_DAYS):
-        date = time.strftime("%Y-%m-%d", time.localtime(time.time() + ahead * 86400))
+        moment = time.localtime(time.time() + ahead * 86400)
+        date = time.strftime("%Y-%m-%d", moment)
         day = days.get(date)
-        if not isinstance(day, dict):
-            continue
         times = {}
         for prayer in PRAYERS:
             if switches.get(prayer) is False:
                 continue
-            value = day.get(prayer)
-            if prayer == "asr" and adhan.get("asr") == 1 and day.get("asr1") is not None:
-                value = day.get("asr1")
+            value = None
+            if module is not None and hasattr(module, "begins"):
+                try:
+                    value = module.begins(prayer, moment)
+                except Exception as problem:
+                    log("adhan module could not give", prayer, date, problem)
+            if value is None and isinstance(day, dict):
+                value = day.get(prayer)
+                if prayer == "asr" and adhan.get("asr") == 1 and day.get("asr1") is not None:
+                    value = day.get("asr1")
             hm = clock(value)
             if hm:
                 times[prayer] = hm
@@ -211,7 +221,7 @@ class Phone:
     def send_schedule(self, adhan, force=False):
         """Send the coming adhan times if they changed, or every few hours anyway."""
         try:
-            days = timetable(adhan)
+            days = timetable(adhan, getattr(self.bot, "adhan", None))
         except Exception as problem:
             return log("could not read the timetable:", problem)
         due = time.time() - self.schedule_at > SCHEDULE_EVERY
@@ -382,7 +392,7 @@ class Phone:
                 return msg.reply("I couldn't read the adhan module's timetable.")
             self.sent_schedule = None
             self.send_schedule(adhan, force=True)
-            days = timetable(adhan)
+            days = timetable(adhan, getattr(self.bot, "adhan", None))
             if not days:
                 return msg.reply("No adhan times to send (the adhan may be off, or the "
                                  "timetable has no days stored).")
