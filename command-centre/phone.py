@@ -10,6 +10,9 @@ How it works, simply:
     No change to adhan.py is needed.
   - Every hour it sends a silent check-in. If the phone stops hearing them for three
     hours, the app warns you that the command centre may be off.
+  - It also sends the phone the next three days' adhan times (whenever they change, and
+    every few hours). The phone sets its own alarm for each one, so the adhan still plays
+    on time if the phone's internet connection was asleep. It never plays twice.
 
 Commands:
   /phone                 the topic to type into the app, and the status
@@ -18,6 +21,7 @@ Commands:
   /phone off | on        stop or restart sending to the phone
   /phone alerts on|off   also send the phone every alert the bot sends you here
   /phone sounds          send the adhan recordings here, to save onto your phone
+  /phone times           send the phone the coming adhan times now, and show them
   /phone newtopic        make a new private topic (then update the app)
 
 Other modules can send to the phone too:  bot.phone.push("alert", "Title", "Text")
@@ -36,6 +40,8 @@ MOSQUE = "UKIM Sparkbrook"
 PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha"]
 NAMES = {"fajr": "Fajr", "dhuhr": "Dhuhr", "asr": "Asr", "maghrib": "Maghrib", "isha": "Isha"}
 PING_EVERY = 3600
+SCHEDULE_EVERY = 6 * 3600
+SCHEDULE_DAYS = 3
 WATCH_EVERY = 3
 AUDIO = {".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".flac", ".webm"}
 
@@ -58,6 +64,57 @@ def leaves(value, path=""):
             yield from leaves(inner, path)
     else:
         yield f"{path}={value}"
+
+
+def clock(value):
+    """A prayer time in whatever form the adhan module keeps it -> 'HH:MM', or None."""
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else None
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        minutes = int(value)
+        return f"{minutes // 60:02d}:{minutes % 60:02d}" if 0 <= minutes < 1440 else None
+    text = str(value).strip().lower()
+    pm = text.endswith("pm")
+    text = text.replace("am", "").replace("pm", "").strip()
+    try:
+        hours, minutes = (int(part) for part in text.split(":")[:2])
+    except ValueError:
+        return None
+    if pm and hours < 12:
+        hours += 12
+    return f"{hours:02d}:{minutes:02d}" if 0 <= hours < 24 and 0 <= minutes < 60 else None
+
+
+def timetable(adhan):
+    """The next few days' adhan times, respecting /adhan off, skip and per-prayer switches."""
+    if not adhan.get("on", True):
+        return {}
+    days = adhan.get("days") or {}
+    switches = adhan.get("prayers") or {}
+    skip = str(adhan.get("skip") or "")
+    out = {}
+    for ahead in range(SCHEDULE_DAYS):
+        date = time.strftime("%Y-%m-%d", time.localtime(time.time() + ahead * 86400))
+        day = days.get(date)
+        if not isinstance(day, dict):
+            continue
+        times = {}
+        for prayer in PRAYERS:
+            if switches.get(prayer) is False:
+                continue
+            value = day.get(prayer)
+            if prayer == "asr" and adhan.get("asr") == 1 and day.get("asr1") is not None:
+                value = day.get("asr1")
+            hm = clock(value)
+            if hm:
+                times[prayer] = hm
+        if skip and date in skip:
+            continue
+        if times:
+            out[date] = times
+    return out
 
 
 def prayers_in(text):
@@ -83,6 +140,8 @@ class Phone:
         self.save()
         self.lock = threading.Lock()
         self.recent = {}          # prayer -> when we last pushed it, to avoid doubles
+        self.sent_schedule = None
+        self.schedule_at = 0
 
     @staticmethod
     def new_topic():
@@ -107,7 +166,7 @@ class Phone:
             "title": title,
             "message": message or title,
             "tags": ["centre", kind] + [t for t in tags if t],
-            "priority": {"adhan": 5, "ping": 1}.get(kind, 3),
+            "priority": {"adhan": 5, "ping": 1, "schedule": 1}.get(kind, 3),
         }
         if wait:
             return self.send(body)
@@ -123,7 +182,7 @@ class Phone:
                     headers={"Content-Type": "application/json", "User-Agent": "centre"})
                 with urllib.request.urlopen(request, timeout=20) as reply:
                     reply.read()
-                if body["tags"][1] != "ping":
+                if body["tags"][1] not in ("ping", "schedule"):
                     self.state["last"] = time.strftime("%a %H:%M ") + body["title"]
                     self.save()
                 return True
@@ -139,9 +198,24 @@ class Phone:
             self.push("ping", "Check-in", "The command centre is on.")
             time.sleep(PING_EVERY)
 
+    def send_schedule(self, adhan, force=False):
+        """Send the coming adhan times if they changed, or every few hours anyway."""
+        try:
+            days = timetable(adhan)
+        except Exception as problem:
+            return log("could not read the timetable:", problem)
+        due = time.time() - self.schedule_at > SCHEDULE_EVERY
+        if days == self.sent_schedule and not (force or due):
+            return
+        body = json.dumps({"mosque": MOSQUE, "days": days}, separators=(",", ":"))
+        if self.push("schedule", "Prayer times", body, wait=True):
+            self.sent_schedule, self.schedule_at = days, time.time()
+            log(f"sent the phone {len(days)} days of adhan times")
+
     def watch_adhan(self):
-        """Push to the phone whenever the adhan module records an adhan as played."""
-        seen, stamp = None, None
+        """Push to the phone whenever the adhan module records an adhan as played,
+        and keep the phone's copy of the timetable up to date."""
+        seen, stamp, adhan = None, None, None
         while True:
             time.sleep(WATCH_EVERY)
             try:
@@ -149,12 +223,16 @@ class Phone:
             except OSError:
                 continue
             if changed == stamp:
+                if adhan is not None and time.time() - self.schedule_at > SCHEDULE_EVERY:
+                    self.send_schedule(adhan)
                 continue
             stamp = changed
             try:
-                done = json.loads(ADHAN_STATE.read_text()).get("done", {})
+                adhan = json.loads(ADHAN_STATE.read_text())
+                done = adhan.get("done", {})
             except (OSError, ValueError):
                 continue          # caught it mid-write; the next look will see it
+            self.send_schedule(adhan)
             now_seen = set(leaves(done))
             if seen is None:      # first look: just remember what's already there
                 seen = now_seen
@@ -227,6 +305,20 @@ class Phone:
                              if self.state["alerts"] else "Bot alerts stay in Telegram only.")
         if word == "sounds":
             return self.sounds(msg)
+        if word in ("times", "schedule"):
+            try:
+                adhan = json.loads(ADHAN_STATE.read_text())
+            except (OSError, ValueError):
+                return msg.reply("I couldn't read the adhan module's timetable.")
+            self.sent_schedule = None
+            self.send_schedule(adhan, force=True)
+            days = timetable(adhan)
+            if not days:
+                return msg.reply("No adhan times to send (the adhan may be off, or the "
+                                 "timetable has no days stored).")
+            lines = [f"{d}: " + ", ".join(f"{NAMES[p]} {t}" for p, t in times.items())
+                     for d, times in days.items()]
+            return msg.reply("📱 Sent the phone these adhan times:\n" + "\n".join(lines))
         if word == "newtopic":
             self.state["topic"] = self.new_topic()
             self.save()
@@ -248,12 +340,32 @@ def register(bot):
     original = getattr(bot, "tell_owner", None)
     if callable(original):
         def tell_owner(text, *more, **named):
-            result = original(text, *more, **named)
             if phone.state.get("alerts"):
                 first, _, rest = str(text).partition("\n")
                 phone.push("alert", first[:120] or "Command centre", rest[:1500])
-            return result
+            return original(text, *more, **named)
         bot.tell_owner = tell_owner
+
+    # A dropped connection to Telegram ("connection reset by peer") is usually a passing
+    # blip. Try again a couple of times instead of failing straight away.
+    tg = getattr(bot, "tg", None)
+    raw_call = getattr(tg, "call", None)
+    if callable(raw_call) and not getattr(raw_call, "_retries", False):
+        import urllib.error
+
+        def call(method, *more, **named):
+            for attempt in range(3):
+                try:
+                    return raw_call(method, *more, **named)
+                except urllib.error.HTTPError:
+                    raise                       # Telegram answered: retrying won't help
+                except (urllib.error.URLError, ConnectionError, TimeoutError) as problem:
+                    if attempt == 2 or method == "getUpdates":
+                        raise
+                    log(f"Telegram {method} failed ({problem}); trying again")
+                    time.sleep(2 + attempt * 3)
+        call._retries = True
+        tg.call = call
 
     threading.Thread(target=phone.ping_forever, daemon=True).start()
     threading.Thread(target=phone.watch_adhan, daemon=True).start()

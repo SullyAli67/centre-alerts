@@ -160,13 +160,13 @@ class QiblaActivity : Activity(), SensorEventListener {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 48, 48, 48)
-            fitsSystemWindows = true
             addView(title)
             addView(dial, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(info)
             addView(hint)
         }
         setContentView(page)
+        padForSystemBars(page)
         dial.qibla = QiblaMaths.bearing(lat, lon).toFloat()
         updateText(Float.NaN)
 

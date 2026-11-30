@@ -34,8 +34,8 @@ class QiblaMapActivity : Activity() {
                 pending?.let(::send)
             }
         }
-        web.fitsSystemWindows = true
         setContentView(web)
+        padForSystemBars(web)
         web.loadUrl("file:///android_asset/qibla.html")
 
         val fine = Manifest.permission.ACCESS_FINE_LOCATION

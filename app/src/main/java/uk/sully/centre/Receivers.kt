@@ -7,6 +7,7 @@ import android.content.Intent
 /** Starts listening again after the phone restarts or the app is updated. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        Schedule.arm(context)
         ListenerService.start(context)
     }
 }

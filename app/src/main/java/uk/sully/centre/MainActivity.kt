@@ -41,6 +41,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        padForSystemBars(findViewById(R.id.root))
+        Schedule.arm(this)
         s = Settings(this)
         Notifier.setup(this)
 
@@ -157,7 +159,9 @@ class MainActivity : Activity() {
             "out" -> "you get a notification"
             else -> "messages arrive silently"
         }
-        v<TextView>(R.id.statusText).text = "${s.status} · ${Modes.describe(this)}: $doing."
+        val next = Schedule.describeNext(this)?.let { "\nNext adhan on this phone: $it" }
+            ?: "\nWaiting for prayer times from the command centre."
+        v<TextView>(R.id.statusText).text = "${s.status} · ${Modes.describe(this)}: $doing.$next"
 
         v<TextView>(R.id.homeText).text = when {
             s.homeNet == null -> "Home Wi-Fi not set yet. At home, tap the button below."

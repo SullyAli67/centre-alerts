@@ -59,6 +59,7 @@ class ListenerService : Service() {
     override fun onCreate() {
         super.onCreate()
         Notifier.setup(this)
+        Schedule.arm(this)
         val n = Notifier.service(this)
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(Notifier.ID_SERVICE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -185,6 +186,10 @@ class ListenerService : Service() {
         s.lastSeen = maxOf(s.lastSeen, sent)
         s.warnedOffline = false
         if ("ping" in tags) return
+        if ("schedule" in tags) {
+            Schedule.save(this, o.optString("message"))
+            return
+        }
 
         val type = when {
             "adhan" in tags -> "adhan"
@@ -192,6 +197,11 @@ class ListenerService : Service() {
             else -> "alert"
         }
         val prayer = tags.firstOrNull { it in Router.prayers }
+        // If the phone's own alarm already played this adhan, don't play it again.
+        if (type == "adhan" && prayer != null && "test" !in tags && !Schedule.claim(this, prayer, sent)) {
+            s.addLog("${Schedule.name(prayer)} adhan — already played by the phone's alarm")
+            return
+        }
         val wake = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "centre:message")
         wake.acquire(10_000)
