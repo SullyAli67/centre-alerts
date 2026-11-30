@@ -9,6 +9,6 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="uk.sully.centre"
-            android:targetClass="uk.sully.centre.QiblaActivity" />
+            android:targetClass="uk.sully.centre.QiblaMapActivity" />
     </shortcut>
 </shortcuts>

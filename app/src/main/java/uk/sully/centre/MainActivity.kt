@@ -51,7 +51,7 @@ class MainActivity : Activity() {
         }
 
         v<Button>(R.id.qibla).setOnClickListener {
-            startActivity(Intent(this, QiblaActivity::class.java))
+            startActivity(Intent(this, QiblaMapActivity::class.java))
         }
 
         // Mode
@@ -188,6 +188,8 @@ class MainActivity : Activity() {
         }
 
         v<TextView>(R.id.logText).text = s.log.joinToString("\n").ifBlank { "Nothing yet." }
+        v<TextView>(R.id.versionText).text = "Centre Alerts version " +
+            packageManager.getPackageInfo(packageName, 0).versionName
     }
 
     private fun pick(code: Int) {

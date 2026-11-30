@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<script src="leaflet/leaflet.js"></script>
+<style>
+  html, body, #map { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+  .bar { position: absolute; left: 10px; right: 10px; z-index: 1000; background: rgba(255,248,231,.96);
+         color: #1F2937; border-radius: 16px; padding: 12px 14px; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+  #top { top: 10px; font-size: 15px; line-height: 1.35; }
+  #top b { color: #14532D; }
+  #bottom { bottom: 14px; display: flex; gap: 8px; padding: 8px; }
+  button { flex: 1; border: 0; border-radius: 12px; padding: 12px 6px; font-size: 14px; font-weight: 600;
+           background: #14532D; color: #fff; }
+  button.alt { background: #F5C542; color: #1F2937; }
+  .pin { width: 22px; height: 22px; border-radius: 50%; background: #F5C542; border: 3px solid #14532D;
+         box-shadow: 0 0 0 3px rgba(255,255,255,.8); margin: -14px 0 0 -14px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #2563EB; border: 2px solid #fff; margin: -8px 0 0 -8px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="bar" id="top">Finding where you are…</div>
+<div class="bar" id="bottom">
+  <button id="wall" class="alt">📐 Measure a wall</button>
+  <button id="here">📍 My location</button>
+  <button id="compass">🧭 Compass</button>
+</div>
+<script>
+// The qibla is worked out from the map, not the phone's compass, so magnets can't upset it.
+var KAABA = [21.422487, 39.826206];
+var R = 6371;
+function rad(d) { return d * Math.PI / 180; }
+function deg(r) { return r * 180 / Math.PI; }
+
+// Direction from a place to the Kaaba along the shortest path over the globe ("great circle").
+function bearing(lat, lon) {
+  var p1 = rad(lat), p2 = rad(KAABA[0]), dl = rad(KAABA[1] - lon);
+  var y = Math.sin(dl) * Math.cos(p2);
+  var x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+  return (deg(Math.atan2(y, x)) + 360) % 360;
+}
+function bearingBetween(a, b) {
+  var p1 = rad(a.lat), p2 = rad(b.lat), dl = rad(b.lng - a.lng);
+  var y = Math.sin(dl) * Math.cos(p2);
+  var x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+  return (deg(Math.atan2(y, x)) + 360) % 360;
+}
+// Points along the great circle from here to the Kaaba (fraction 0..1 of the way).
+function along(lat, lon, f) {
+  var p1 = rad(lat), l1 = rad(lon), p2 = rad(KAABA[0]), l2 = rad(KAABA[1]);
+  var d = 2 * Math.asin(Math.sqrt(Math.pow(Math.sin((p2 - p1) / 2), 2) +
+          Math.cos(p1) * Math.cos(p2) * Math.pow(Math.sin((l2 - l1) / 2), 2)));
+  var a = Math.sin((1 - f) * d) / Math.sin(d), b = Math.sin(f * d) / Math.sin(d);
+  var x = a * Math.cos(p1) * Math.cos(l1) + b * Math.cos(p2) * Math.cos(l2);
+  var y = a * Math.cos(p1) * Math.sin(l1) + b * Math.cos(p2) * Math.sin(l2);
+  var z = a * Math.sin(p1) + b * Math.sin(p2);
+  return [deg(Math.atan2(z, Math.sqrt(x * x + y * y))), deg(Math.atan2(y, x))];
+}
+// A point a given distance (km) from here in a given direction.
+function dest(lat, lon, brg, km) {
+  var p1 = rad(lat), l1 = rad(lon), t = rad(brg), d = km / R;
+  var p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(t));
+  var l2 = l1 + Math.atan2(Math.sin(t) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+  return [deg(p2), deg(l2)];
+}
+
+var satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  { maxNativeZoom: 19, maxZoom: 21, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' });
+var streets = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+  { maxNativeZoom: 19, maxZoom: 21, attribution: 'Map © Esri' });
+var map = L.map('map', { zoomControl: false, layers: [satellite] });
+L.control.layers({ 'Satellite': satellite, 'Streets': streets }, null, { position: 'bottomright' }).addTo(map);
+map.attributionControl.setPrefix(false);
+
+var start = [52.4655, -1.8690];     // Sparkbrook, until the phone says where you are
+var moved = false;                  // true once you've dragged the pin yourself
+try {
+  var saved = JSON.parse(localStorage.getItem('pin') || 'null');
+  if (saved) { start = saved; moved = true; }
+} catch (e) {}
+
+var pin = L.marker(start, { draggable: true, icon: L.divIcon({ className: '', html: '<div class="pin"></div>' }) }).addTo(map);
+var near = L.polyline([], { color: '#F5C542', weight: 6, opacity: .95 }).addTo(map);
+var far = L.polyline([], { color: '#F5C542', weight: 3, opacity: .7, dashArray: '8 8' }).addTo(map);
+L.marker(KAABA, { icon: L.divIcon({ className: '', html: '<div class="pin" style="background:#000;border-color:#F5C542"></div>' }) }).addTo(map);
+var gps = null;
+var wallLine = L.polyline([], { color: '#60A5FA', weight: 5 }).addTo(map);
+var wallPoints = [], measuring = false, wallText = '';
+
+function draw() {
+  var p = pin.getLatLng(), q = bearing(p.lat, p.lng);
+  // The near part: straight out from your pin along the qibla bearing, 2 km.
+  var pts = [];
+  for (var k = 0; k <= 20; k++) pts.push(dest(p.lat, p.lng, q, k * 0.1));
+  near.setLatLngs(pts);
+  // The whole way to Makkah, for when you zoom right out.
+  var all = [];
+  for (var f = 0; f <= 1.0001; f += 1 / 128) all.push(along(p.lat, p.lng, f));
+  far.setLatLngs(all);
+  var km = Math.round(map.distance(p, KAABA) / 1000).toLocaleString('en-GB');
+  document.getElementById('top').innerHTML =
+    '<b>Qibla: ' + q.toFixed(1) + '° from true north</b> · Makkah ' + km + ' km<br>' +
+    (wallText || (moved ? 'Line your prayer mat up with the gold line, using the walls or street on the picture.'
+                        : 'Drag the yellow pin onto your house, then line your prayer mat up with the gold line.'));
+}
+
+pin.on('dragend', function () {
+  moved = true;
+  try { localStorage.setItem('pin', JSON.stringify([pin.getLatLng().lat, pin.getLatLng().lng])); } catch (e) {}
+  wallText = ''; draw();
+});
+
+// Called by the app when the phone knows where it is.
+window.setPlace = function (lat, lon, accuracy) {
+  if (!gps) gps = L.marker([lat, lon], { interactive: false, icon: L.divIcon({ className: '', html: '<div class="dot"></div>' }) }).addTo(map);
+  gps.setLatLng([lat, lon]);
+  if (!moved) { pin.setLatLng([lat, lon]); map.setView([lat, lon], accuracy && accuracy < 60 ? 19 : 17); }
+  draw();
+};
+
+// Measure a wall: tap two corners along one wall of the room or house.
+document.getElementById('wall').onclick = function () {
+  measuring = true; wallPoints = []; wallLine.setLatLngs([]);
+  wallText = '📐 Zoom in, then tap one corner of a wall, then the other corner along the same wall.';
+  draw();
+};
+map.on('click', function (e) {
+  if (!measuring) return;
+  wallPoints.push(e.latlng);
+  wallLine.setLatLngs(wallPoints);
+  if (wallPoints.length < 2) return;
+  measuring = false;
+  var w = bearingBetween(wallPoints[0], wallPoints[1]);
+  var p = pin.getLatLng(), q = bearing(p.lat, p.lng);
+  var d = ((q - w + 540) % 360) - 180;          // turn needed from facing along the wall
+  var end = 'the second corner you tapped';
+  if (Math.abs(d) > 90) { d = ((q - (w + 180) + 540) % 360) - 180; end = 'the first corner you tapped'; }
+  var a = Math.round(Math.abs(d));
+  wallText = a < 1
+    ? '✓ This wall runs straight towards the qibla. Face along it, towards ' + end + '.'
+    : 'Stand facing along the blue wall, towards ' + end + ', then turn <b>' + a + '° to the ' +
+      (d > 0 ? 'right' : 'left') + '</b>.';
+  draw();
+});
+
+document.getElementById('here').onclick = function () {
+  moved = false;
+  try { localStorage.removeItem('pin'); } catch (e) {}
+  if (gps) { pin.setLatLng(gps.getLatLng()); map.setView(gps.getLatLng(), 19); }
+  if (window.Android) Android.locate();
+  wallText = ''; draw();
+};
+document.getElementById('compass').onclick = function () { if (window.Android) Android.compass(); };
+
+map.setView(start, moved ? 19 : 16);
+draw();
+</script>
+</body>
+</html>

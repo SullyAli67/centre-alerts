@@ -125,5 +125,7 @@
                 android:fontFamily="monospace"
                 android:textSize="12sp" />
         </LinearLayout>
+
+        <TextView android:id="@+id/versionText" style="@style/Body" android:gravity="center" />
     </LinearLayout>
 </ScrollView>
