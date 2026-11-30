@@ -29,8 +29,12 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > app/centre.jks
+            echo "$KEYSTORE_B64" | tr -d ' \n\r' | base64 -d > app/centre.jks || { echo "::error::KEYSTORE_B64 is not valid. Paste the long line again, complete."; exit 1; }
+            if [ -z "$KEYSTORE_PASSWORD" ]; then echo "::error::KEYSTORE_PASSWORD secret is missing."; exit 1; fi
+            keytool -list -keystore app/centre.jks -storepass "$KEYSTORE_PASSWORD" >/dev/null 2>&1 || { echo "::error::The key and password don't match. Check both secrets."; exit 1; }
+            echo "::notice::Signed with your permanent key."
           else
+            echo "::warning::No KEYSTORE_B64 secret found, so this build uses a temporary key."
             # No saved key yet: make a temporary one (updates then need a reinstall).
             keytool -genkeypair -keystore app/centre.jks -storetype PKCS12 \
               -storepass centrealerts -keypass centrealerts -alias centre \
