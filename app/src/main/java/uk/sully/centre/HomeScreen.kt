@@ -27,6 +27,10 @@ class HomeScreen(private val a: Activity) {
     private val calendarCard = Ui.card(a)
     private val houseCard = Ui.card(a)
     private var calendarRead = 0L
+    private var summaryRead = 0L
+    private var summary: org.json.JSONObject? = null
+    private var reached: Boolean? = null       // null: not asked yet
+    var onOpen: (String) -> Unit = {}
 
     init {
         val built = Ui.page(a, "Amaanah")
@@ -52,6 +56,20 @@ class HomeScreen(private val a: Activity) {
         buildPrayer()
         buildModes()
         if (force || System.currentTimeMillis() - calendarRead > 60_000) buildCalendar()
+        if (force || System.currentTimeMillis() - summaryRead > 60_000) fetchSummary()
+    }
+
+    private fun fetchSummary() {
+        summaryRead = System.currentTimeMillis()
+        if (!Hub.paired(a)) { reached = null; summary = null; buildHouse(); return }
+        Thread {
+            val got = Hub.call(a, "/api/summary")
+            a.runOnUiThread {
+                reached = got != null && !got.has("_failed")
+                if (reached == true) summary = got
+                buildHouse()
+            }
+        }.start()
     }
 
     // ---------------------------------------------------------------- prayer card
@@ -242,9 +260,74 @@ class HomeScreen(private val a: Activity) {
 
     private fun buildHouse() {
         houseCard.removeAllViews()
-        houseCard.addView(Ui.text(a, "House", 18f, R.color.ink, bold = true))
+        houseCard.addView(Ui.text(a, "House and family", 18f, R.color.ink, bold = true))
         houseCard.addView(Ui.gap(a, 4))
-        houseCard.addView(Ui.text(a, "Heating, lights, what's playing and quick scenes will appear here " +
-            "once Amaanah talks to the command centre directly. That's the next step.", 14f, R.color.muted))
+        val s = summary
+        when {
+            !Hub.paired(a) -> {
+                houseCard.addView(Ui.text(a, "Pair Amaanah with the command centre to see the house, " +
+                    "tasks, the baby log and more here.", 14f, R.color.muted))
+                houseCard.addView(link("Pair in More ›") { onOpen("more") })
+                return
+            }
+            reached == false && s == null -> {
+                houseCard.addView(Ui.text(a, "Away from home, or the command centre is off. The house " +
+                    "and family parts work on the home Wi-Fi.", 14f, R.color.muted))
+                return
+            }
+            s == null -> {
+                houseCard.addView(Ui.text(a, "Checking…", 14f, R.color.muted))
+                return
+            }
+        }
+        val lines = s!!.optJSONArray("lines")
+        for (i in 0 until (lines?.length() ?: 0)) {
+            houseCard.addView(Ui.text(a, lines!!.optString(i), 15f, R.color.ink).apply {
+                setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 4))
+                setOnClickListener { onOpen("family") }
+            })
+        }
+        val house = s.optJSONObject("house")
+        for (key in listOf("heating", "playing")) {
+            val text = house?.optString(key).orEmpty().lineSequence().firstOrNull().orEmpty()
+            if (text.isNotBlank() && !text.startsWith("Checking")) houseCard.addView(Ui.text(a, text, 15f, R.color.ink).apply {
+                setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 4))
+                setOnClickListener { onOpen("control") }
+            })
+        }
+        if (reached == false) houseCard.addView(Ui.text(a, "(Not on the home Wi-Fi: this was the last update.)", 13f, R.color.muted))
+        houseCard.addView(Ui.gap(a, 8))
+        val scenes = listOf("movie" to "🎬 Movie", "evening" to "🌆 Evening", "dinner" to "🍽️ Dinner",
+            "bright" to "💡 Bright", "nightlight" to "🌙 Night", "goodnight" to "😴 Goodnight")
+        for (pair in scenes.chunked(3)) {
+            val row = Ui.row(a).apply { setPadding(0, 0, 0, Ui.dp(a, 6)) }
+            for ((scene, label) in pair) row.addView(Ui.chip(a, label, false) { runScene(scene) })
+            houseCard.addView(row)
+        }
+        val links = Ui.row(a)
+        links.addView(link("Control ›") { onOpen("control") }.apply { layoutParams = android.widget.LinearLayout.LayoutParams(0, -2, 1f) })
+        links.addView(link("Family ›") { onOpen("family") }.apply { layoutParams = android.widget.LinearLayout.LayoutParams(0, -2, 1f) })
+        houseCard.addView(links)
+    }
+
+    private fun link(text: String, onTap: () -> Unit) = TextView(a).apply {
+        this.text = text
+        textSize = 15f
+        setTextColor(Ui.color(a, R.color.green))
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 4))
+        setOnClickListener { onTap() }
+    }
+
+    private fun runScene(scene: String) {
+        android.widget.Toast.makeText(a, "Running $scene…", android.widget.Toast.LENGTH_SHORT).show()
+        Thread {
+            val got = Hub.call(a, "/api/say", org.json.JSONObject().put("text", "/scene $scene"))
+            val replies = got?.optJSONArray("replies")
+            val text = if (got == null) "Can't reach the command centre (home Wi-Fi only)."
+            else if (replies != null && replies.length() > 0) replies.getJSONObject(replies.length() - 1).optString("text")
+            else "Done."
+            a.runOnUiThread { android.widget.Toast.makeText(a, text.take(140), android.widget.Toast.LENGTH_LONG).show() }
+        }.start()
     }
 }

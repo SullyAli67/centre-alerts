@@ -24,6 +24,7 @@ import java.io.File
 class MainActivity : Activity() {
     private lateinit var s: Settings
     private lateinit var home: HomeScreen
+    private lateinit var webTabs: Map<String, WebScreen>
     private var tab = "home"
     private val tabList = listOf(
         Triple("home", "🏠", "Home"), Triple("control", "🎛️", "Control"),
@@ -43,7 +44,10 @@ class MainActivity : Activity() {
                 if (chosen) setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setPadding(0, Ui.dp(this@MainActivity, 4), 0, Ui.dp(this@MainActivity, 4))
                 layoutParams = android.widget.LinearLayout.LayoutParams(0, -2, 1f)
-                setOnClickListener { showTab(key) }
+                setOnClickListener {
+                    if (key == tab) webTabs[key]?.reload()     // tap the open tab again to refresh it
+                    showTab(key)
+                }
             })
         }
     }
@@ -55,7 +59,16 @@ class MainActivity : Activity() {
             findViewById<android.view.View>(id).visibility = if (k == key) android.view.View.VISIBLE else android.view.View.GONE
         }
         buildTabs()
+        webTabs[key]?.show()
         refresh()
+    }
+
+    @Deprecated("Handles the back button on all Android versions this app supports")
+    override fun onBackPressed() {
+        if (webTabs[tab]?.back() == true) return
+        if (tab != "home") return showTab("home")
+        @Suppress("DEPRECATION")
+        super.onBackPressed()
     }
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
@@ -84,20 +97,30 @@ class MainActivity : Activity() {
         layoutInflater.inflate(R.layout.activity_main, findViewById(R.id.pageMore), true)
         home = HomeScreen(this)
         v<android.widget.FrameLayout>(R.id.pageHome).addView(home.view)
-        v<android.widget.FrameLayout>(R.id.pageControl).addView(ComingSoon.build(this, "Control",
-            "Everything the command centre does, without Telegram.",
-            listOf("Heating, lights, plugs and scenes", "Both TVs, and which one to use",
-                "Sounds, recitations and the mice sound", "Automatic settings you can switch on and off",
-                "Downloads from YouTube and Real-Debrid")))
-        v<android.widget.FrameLayout>(R.id.pageFamily).addView(ComingSoon.build(this, "Family",
-            "Run the house together.",
-            listOf("Shared lists: shopping, to-dos, packing", "Tasks for each other, with reminders",
-                "Baby log: feeds, nappies, sleep, growth, milestones", "Splitting costs and a simple budget",
-                "Games to play between your phones")))
-        v<android.widget.FrameLayout>(R.id.pageWatch).addView(ComingSoon.build(this, "Watch",
-            "Your films and videos from the command centre.",
-            listOf("Browse the film library", "Play on this phone, or send to a TV", "Followed channels' new episodes")))
+        webTabs = mapOf(
+            "control" to WebScreen(this, "control", v(R.id.pageControl)),
+            "family" to WebScreen(this, "family", v(R.id.pageFamily)),
+            "watch" to WebScreen(this, "watch", v(R.id.pageWatch)),
+        )
+        home.onOpen = { key -> showTab(key) }
         buildTabs()
+
+        // Pairing with the command centre
+        v<Button>(R.id.pair).setOnClickListener {
+            val name = Hub.pair(this, v<EditText>(R.id.pairCode).text.toString())
+            if (name == null) {
+                toast("That code didn't work. Send /amaanah pair YOUR-NAME to the bot and copy the whole code.")
+            } else {
+                v<EditText>(R.id.pairCode).setText("")
+                v<EditText>(R.id.topicEdit).setText(s.topic)
+                v<EditText>(R.id.serverEdit).setText(s.server)
+                webTabs.values.forEach { it.reload() }
+                ListenerService.start(this, ListenerService.RECONNECT)
+                toast("Paired as $name.")
+                home.refresh(force = true)
+                refresh()
+            }
+        }
         Schedule.arm(this)
         s = Settings(this)
         Notifier.setup(this)
@@ -254,6 +277,9 @@ class MainActivity : Activity() {
         }
 
         v<TextView>(R.id.logText).text = s.log.joinToString("\n").ifBlank { "Nothing yet." }
+        v<TextView>(R.id.pairText).text = if (Hub.paired(this))
+            "Paired as ${s.myName} with the command centre at ${s.hubHost}. Pair again if its address changes."
+        else "Not paired yet. In Telegram, send the bot /amaanah pair YOUR-NAME, then paste the code here."
         v<TextView>(R.id.versionText).text = "Amaanah version " +
             packageManager.getPackageInfo(packageName, 0).versionName
     }

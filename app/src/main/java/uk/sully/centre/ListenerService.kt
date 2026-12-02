@@ -186,6 +186,10 @@ class ListenerService : Service() {
         s.lastSeen = maxOf(s.lastSeen, sent)
         s.warnedOffline = false
         if ("ping" in tags) return
+        // Addressed to particular people (e.g. a task for Wife)? Only show it on their phones.
+        val forWhom = tags.filter { it.startsWith("for-") }
+        val me = "for-" + s.myName.lowercase()
+        if (forWhom.isNotEmpty() && s.myName.isNotBlank() && me !in forWhom) return
         if ("schedule" in tags) {
             Schedule.save(this, o.optString("message"))
             return

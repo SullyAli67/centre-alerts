@@ -31,6 +31,19 @@
             android:layout_marginBottom="14dp"
             android:text="🧭  Qibla finder" />
 
+        <!-- Pairing -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/Heading" android:text="Pair with the command centre" />
+            <TextView android:id="@+id/pairText" style="@style/Body" />
+            <EditText android:id="@+id/pairCode"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Paste the code, starting AMN1-"
+                android:inputType="textNoSuggestions"
+                android:singleLine="true" />
+            <Button android:id="@+id/pair" style="@style/Btn" android:text="Pair" />
+        </LinearLayout>
+
         <!-- Mode -->
         <LinearLayout style="@style/Card">
             <TextView style="@style/Heading" android:text="Mode" />

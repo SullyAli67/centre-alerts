@@ -20,6 +20,24 @@ class Settings(context: Context) {
         get() = str("topic", "")
         set(v) = put("topic", v.trim())
 
+    /** The command centre on the home Wi-Fi, from the pairing code. */
+    var hubHost: String
+        get() = str("hubHost", "")
+        set(v) = put("hubHost", v)
+
+    var hubPort: Int
+        get() = p.getInt("hubPort", 8820)
+        set(v) = p.edit().putInt("hubPort", v).apply()
+
+    var hubToken: String
+        get() = str("hubToken", "")
+        set(v) = put("hubToken", v)
+
+    /** Whose phone this is, e.g. "Sully". Alerts addressed to someone else are not shown. */
+    var myName: String
+        get() = str("myName", "")
+        set(v) = put("myName", v)
+
     /** auto, home, out or silent. */
     var mode: String
         get() = str("mode", "auto")
