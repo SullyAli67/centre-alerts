@@ -124,6 +124,14 @@
             <TextView android:id="@+id/seenText" style="@style/Body" android:layout_marginTop="8dp" />
         </LinearLayout>
 
+        <!-- Updates -->
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/Heading" android:text="Updates" />
+            <TextView android:id="@+id/updateText" style="@style/Body" />
+            <Button android:id="@+id/allowInstall" style="@style/Btn" android:text="Allow Amaanah to install updates" />
+            <Button android:id="@+id/checkUpdate" style="@style/Btn" android:text="Check now" />
+        </LinearLayout>
+
         <!-- Battery -->
         <LinearLayout style="@style/Card">
             <TextView style="@style/Heading" android:text="Keep it running" />

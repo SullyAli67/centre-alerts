@@ -167,7 +167,7 @@ class ListenerService : Service() {
         val o = try { JSONObject(line) } catch (_: Exception) { return }
         when (o.optString("event")) {
             "open" -> status("Connected")
-            "keepalive" -> { status("Connected"); watchdog() }
+            "keepalive" -> { status("Connected"); watchdog(); Updater.checkSoon(this) }
             "message" -> message(o)
         }
     }

@@ -118,6 +118,7 @@ class MainActivity : Activity() {
                 ListenerService.start(this, ListenerService.RECONNECT)
                 toast("Paired as $name.")
                 home.refresh(force = true)
+        Updater.checkSoon(this)
                 refresh()
             }
         }
@@ -208,6 +209,17 @@ class MainActivity : Activity() {
             toast("Saved. Connecting…")
         }
 
+        // Updates
+        v<Button>(R.id.checkUpdate).setOnClickListener {
+            Updater.checkSoon(this, force = true)
+            toast("Checking for a new version…")
+        }
+        v<Button>(R.id.allowInstall).setOnClickListener {
+            try {
+                startActivity(Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            } catch (_: Exception) { toast("Open Settings › Apps › Amaanah › Install unknown apps.") }
+        }
+
         // Battery
         v<Button>(R.id.battery).setOnClickListener {
             try {
@@ -277,6 +289,11 @@ class MainActivity : Activity() {
         }
 
         v<TextView>(R.id.logText).text = s.log.joinToString("\n").ifBlank { "Nothing yet." }
+        val canInstall = packageManager.canRequestPackageInstalls()
+        v<TextView>(R.id.updateText).text = "Version 1.0.${Updater.installed(this)}. " +
+            (Updater.lastStatus(this).ifBlank { "Amaanah checks for new versions a few times a day and installs them itself." }) +
+            if (canInstall) "" else "\n\nFirst, allow Amaanah to install its own updates:"
+        v<Button>(R.id.allowInstall).visibility = if (canInstall) android.view.View.GONE else android.view.View.VISIBLE
         v<TextView>(R.id.pairText).text = if (Hub.paired(this))
             "Paired as ${s.myName} with the command centre at ${s.hubHost}. Pair again if its address changes."
         else "Not paired yet. In Telegram, send the bot /amaanah pair YOUR-NAME, then paste the code here."
