@@ -262,7 +262,15 @@ class Amaanah:
         if now() - stamp < 600 and cached:
             return cached
         found = {}
+        storage = getattr(self.bot, "storage", None)
+        if storage is not None and hasattr(storage, "page_address"):
+            try:
+                found["library"] = storage.page_address()      # the film library's own page
+            except Exception as problem:
+                log("library address:", problem)
         for key, command in (("library", "/home"), ("controls", "/controls")):
+            if key in found:
+                continue
             if command[1:] in self.bot.commands:
                 urls = re.findall(r"https?://[^\s)>\]]+", self.run_quietly(command))
                 lan = [u for u in urls if re.match(r"https?://(192\.168|10\.|172\.)", u)]
