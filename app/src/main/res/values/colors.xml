@@ -7,4 +7,6 @@
     <color name="ink">#1F2937</color>
     <color name="muted">#6B7280</color>
     <color name="icon_back">#14532D</color>
+    <!-- The same deep green in light and dark mode, behind white text. -->
+    <color name="brand">#14532D</color>
 </resources>

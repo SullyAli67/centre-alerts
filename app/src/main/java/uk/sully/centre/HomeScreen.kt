@@ -22,7 +22,7 @@ class HomeScreen(private val a: Activity) {
     val view: ScrollView
     private val column: LinearLayout
     private val greeting: TextView
-    private val prayerCard = Ui.card(a, Ui.color(a, R.color.green))
+    private val prayerCard = Ui.card(a, Ui.color(a, R.color.brand))
     private val modeRow = Ui.row(a)
     private val calendarCard = Ui.card(a)
     private val houseCard = Ui.card(a)
@@ -298,7 +298,7 @@ class HomeScreen(private val a: Activity) {
         if (reached == false) houseCard.addView(Ui.text(a, "(Not on the home Wi-Fi: this was the last update.)", 13f, R.color.muted))
         houseCard.addView(Ui.gap(a, 8))
         val scenes = listOf("movie" to "🎬 Movie", "evening" to "🌆 Evening", "dinner" to "🍽️ Dinner",
-            "bright" to "💡 Bright", "nightlight" to "🌙 Night", "goodnight" to "😴 Goodnight")
+            "bright" to "💡 Bright", "nightlight" to "🌙 Night", "goodnight" to "😴 Bed")
         for (pair in scenes.chunked(3)) {
             val row = Ui.row(a).apply { setPadding(0, 0, 0, Ui.dp(a, 6)) }
             for ((scene, label) in pair) row.addView(Ui.chip(a, label, false) { runScene(scene) })

@@ -650,6 +650,33 @@ class Amaanah:
 
 # ---------------------------------------------------------------- the web service
 
+_screens = {"stamp": None, "page": None}
+
+
+def screens():
+    """The app's screens, from amaanah_web.py in the modules folder (re-read when it
+    changes). The bot doesn't list its modules where others can find them, so the
+    file is read directly."""
+    loaded = sys.modules.get("centre_amaanah_web")
+    if loaded is not None and getattr(loaded, "PAGE", None):
+        return loaded.PAGE
+    path = Path(__file__).with_name("amaanah_web.py")
+    try:
+        stamp = path.stat().st_mtime
+    except OSError:
+        return None
+    if stamp != _screens["stamp"]:
+        import importlib.util
+        try:
+            spec = importlib.util.spec_from_file_location("amaanah_web_page", path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            _screens.update(stamp=stamp, page=module.PAGE)
+        except Exception as problem:
+            log("could not read amaanah_web.py:", problem)
+            return None
+    return _screens["page"]
+
 def make_handler(app):
     class Handler(BaseHTTPRequestHandler):
         server_version = "Amaanah"
@@ -683,11 +710,11 @@ def make_handler(app):
             path = urllib.parse.urlparse(self.path).path
             device, query = self.who()
             if path in ("/", "/app"):
-                page = sys.modules.get("centre_amaanah_web")
+                page = screens()
                 if page is None:
                     return self.send(200, "<p style='font-family:sans-serif;padding:2em'>Send the bot "
                                           "amaanah_web.py, then /confirm.</p>", "text/html; charset=utf-8")
-                return self.send(200, page.PAGE, "text/html; charset=utf-8")
+                return self.send(200, page, "text/html; charset=utf-8")
             if not device:
                 return self.send(401, {"error": "This phone isn't paired. Send /amaanah pair NAME to the bot."})
             if path == "/api/hello":
