@@ -11,7 +11,8 @@ import android.content.Intent
 object Notifier {
     const val SERVICE = "service"
     const val ADHAN = "adhan"
-    const val PLAYING = "playing"
+    /** "playing" was the old, low-importance channel; a channel's importance can't be raised later. */
+    const val PLAYING = "adhan_playing"
     const val UPDATES = "updates"
     const val QUIET = "quiet"
     const val WARNINGS = "warnings"
@@ -34,8 +35,9 @@ object Notifier {
             "Keeps the app connected to the command centre. You can hide it.", silent = true)
         channel(ADHAN, "Adhan when out", NotificationManager.IMPORTANCE_HIGH,
             "Prayer-time notification in Out mode. Change its sound here.")
-        channel(PLAYING, "Adhan playing", NotificationManager.IMPORTANCE_LOW,
-            "Shown while the full adhan plays, with a Stop button.", silent = true)
+        nm.deleteNotificationChannel("playing")
+        channel(PLAYING, "Adhan playing", NotificationManager.IMPORTANCE_HIGH,
+            "Pops up while the full adhan plays, with a Stop button. Leave this on.", silent = true)
         channel(UPDATES, "Command centre messages", NotificationManager.IMPORTANCE_DEFAULT,
             "Recitations and other alerts from the command centre.")
         channel(QUIET, "Silent mode messages", NotificationManager.IMPORTANCE_LOW,
@@ -95,10 +97,15 @@ object Notifier {
 
     fun playing(context: Context, prayer: String?) {
         val name = prayer?.replaceFirstChar { it.uppercase() }
-        val n = builder(context, PLAYING, if (name != null) "$name adhan" else "Adhan", "Playing")
+        val stop = action(context, ActionReceiver.STOP, null, 12)
+        val n = builder(context, PLAYING, if (name != null) "$name adhan" else "Adhan",
+            "Tap here, press a volume button, or turn the phone face down to stop.")
             .setOngoing(true)
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(stop)
             .addAction(Notification.Action.Builder(null, "■ Stop",
-                action(context, ActionReceiver.STOP, null, 12)).build())
+                stop).build())
             .setDeleteIntent(action(context, ActionReceiver.STOP, null, 13))
             .build()
         show(context, ID_PLAYING, n)

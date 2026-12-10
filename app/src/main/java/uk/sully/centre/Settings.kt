@@ -71,6 +71,11 @@ class Settings(context: Context) {
         get() = p.getBoolean("adhanOn", true)
         set(v) = p.edit().putBoolean("adhanOn", v).apply()
 
+    /** Don't play the adhan out loud while the calendar shows you in a meeting. */
+    var quietInMeetings: Boolean
+        get() = p.getBoolean("quietInMeetings", true)
+        set(v) = p.edit().putBoolean("quietInMeetings", v).apply()
+
     var recitationOn: Boolean
         get() = p.getBoolean("recitationOn", true)
         set(v) = p.edit().putBoolean("recitationOn", v).apply()
