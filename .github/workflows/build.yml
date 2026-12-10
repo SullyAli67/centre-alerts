@@ -3,6 +3,7 @@ name: Build app
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -65,6 +66,9 @@ jobs:
           path: Amaanah-${{ github.run_number }}.apk
 
       - name: Publish as a release
+        # Only builds of main become releases (the app updates itself from the latest one);
+        # pull requests are just checked.
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}

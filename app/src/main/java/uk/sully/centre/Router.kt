@@ -25,6 +25,12 @@ object Router {
                 }
                 when (mode) {
                     "home" -> {
+                        val meeting = if (s.quietInMeetings) Meetings.current(context) else null
+                        if (meeting != null) {
+                            s.addLog("$heading — notification (in a meeting: $meeting)")
+                            return Notifier.adhanOut(context, prayer, heading,
+                                "$text\nYou're in \u201c$meeting\u201d, so it didn't play out loud.".trim())
+                        }
                         val problem = AdhanPlayer.play(context, prayer)
                         if (problem == null) {
                             s.addLog("$heading — played (home)")

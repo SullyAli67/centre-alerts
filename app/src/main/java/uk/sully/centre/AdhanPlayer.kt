@@ -5,17 +5,33 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.VolumeProvider
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.PowerManager
+import android.os.SystemClock
 import java.io.File
 
 /**
  * Plays the full adhan through the phone's ALARM sound channel, which is why it
  * still plays when the phone is on silent or vibrate (like an alarm clock does).
+ *
+ * While it plays, any of these stops it straight away:
+ *  - either volume button (even with the screen off or locked),
+ *  - turning the phone face down,
+ *  - a headphone or earbud button,
+ *  - the Stop button (or a tap) on its notification.
  */
 object AdhanPlayer {
     private var player: MediaPlayer? = null
     private var savedVolume = -1
     private var focus: AudioFocusRequest? = null
+    private var session: MediaSession? = null
+    private var flip: SensorEventListener? = null
 
     fun file(context: Context, fajr: Boolean): File? {
         val main = File(context.filesDir, "adhan")
@@ -74,6 +90,8 @@ object AdhanPlayer {
             return "The adhan sound couldn't be played (${e.javaClass.simpleName}). Try choosing it again."
         }
         player = mp
+        watchVolumeKeys(app)
+        watchFaceDown(app)
         Notifier.playing(app, prayer)
         return null
     }
@@ -91,7 +109,71 @@ object AdhanPlayer {
         if (wasPlaying) Notifier.cancelPlaying(app)
     }
 
+    /**
+     * A media session that claims the volume buttons while the adhan plays. Android sends
+     * volume presses to the active "remote" session instead of changing a volume, so any
+     * press reaches onAdjustVolume, which stops the adhan.
+     */
+    private fun watchVolumeKeys(app: Context) {
+        try {
+            val ms = MediaSession(app, "adhan")
+            ms.setPlaybackToRemote(object : VolumeProvider(VOLUME_CONTROL_RELATIVE, 1, 1) {
+                override fun onAdjustVolume(direction: Int) {
+                    if (direction != 0) stop(app)
+                }
+                override fun onSetVolumeTo(volume: Int) = stop(app)
+            })
+            ms.setCallback(object : MediaSession.Callback() {
+                override fun onStop() = stop(app)
+                override fun onPause() = stop(app)
+                override fun onPlay() = stop(app) // a play/pause headphone button
+            })
+            ms.setPlaybackState(PlaybackState.Builder()
+                .setState(PlaybackState.STATE_PLAYING, 0, 1f)
+                .setActions(PlaybackState.ACTION_STOP or PlaybackState.ACTION_PAUSE or
+                    PlaybackState.ACTION_PLAY_PAUSE)
+                .build())
+            ms.isActive = true
+            session = ms
+        } catch (_: Exception) { }
+    }
+
+    /**
+     * Stops the adhan when the phone is turned face down (screen to the table) for half a second.
+     * It must be seen face up (or held) first, so a phone already lying face down when the
+     * adhan starts still plays it.
+     */
+    private fun watchFaceDown(app: Context) {
+        val sm = app.getSystemService(SensorManager::class.java) ?: return
+        val sensor = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
+        val listener = object : SensorEventListener {
+            var armed = false
+            var downSince = 0L
+            override fun onSensorChanged(e: SensorEvent) {
+                val z = e.values[2] // about +9.8 face up, -9.8 face down
+                val now = SystemClock.elapsedRealtime()
+                when {
+                    z > -3f -> { armed = true; downSince = 0L }
+                    z < -8f && armed -> {
+                        if (downSince == 0L) downSince = now
+                        else if (now - downSince > 500) stop(app)
+                    }
+                    else -> downSince = 0L
+                }
+            }
+            override fun onAccuracyChanged(s: Sensor?, accuracy: Int) { }
+        }
+        sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+        flip = listener
+    }
+
     private fun release(app: Context) {
+        session?.let {
+            try { it.isActive = false; it.release() } catch (_: Exception) { }
+        }
+        session = null
+        flip?.let { app.getSystemService(SensorManager::class.java)?.unregisterListener(it) }
+        flip = null
         val am = app.getSystemService(AudioManager::class.java)
         focus?.let { am.abandonAudioFocusRequest(it) }
         focus = null

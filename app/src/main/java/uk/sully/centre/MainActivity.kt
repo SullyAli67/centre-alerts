@@ -186,6 +186,12 @@ class MainActivity : Activity() {
             sw.setOnCheckedChangeListener { _, on -> save(on) }
         }
         switch(R.id.adhanSwitch, s.adhanOn) { s.adhanOn = it }
+        switch(R.id.meetingSwitch, s.quietInMeetings) { on ->
+            s.quietInMeetings = on
+            if (on && checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), 31)
+            }
+        }
         switch(R.id.recitationSwitch, s.recitationOn) { s.recitationOn = it }
         switch(R.id.alertsSwitch, s.alertsOn) { s.alertsOn = it }
         v<Button>(R.id.testNotif).setOnClickListener {

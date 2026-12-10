@@ -90,6 +90,8 @@
                     android:layout_width="0dp" android:layout_weight="1"
                     android:text="■ Stop" />
             </LinearLayout>
+            <TextView style="@style/Body" android:layout_marginTop="6dp"
+                android:text="To stop the adhan quickly: press either volume button, turn the phone face down, or tap its notification." />
             <Button android:id="@+id/outSound" style="@style/Btn"
                 android:text="Change the Out-mode notification sound" />
         </LinearLayout>
@@ -98,6 +100,8 @@
         <LinearLayout style="@style/Card">
             <TextView style="@style/Heading" android:text="Send to this phone" />
             <Switch android:id="@+id/adhanSwitch" style="@style/Radio" android:text="Adhan" />
+            <Switch android:id="@+id/meetingSwitch" style="@style/Radio"
+                android:text="Do not play the adhan out loud during meetings on my calendar (it shows a notification instead)" />
             <Switch android:id="@+id/recitationSwitch" style="@style/Radio" android:text="Recitations" />
             <Switch android:id="@+id/alertsSwitch" style="@style/Radio" android:text="Other alerts (heating, doorbell, downloads…)" />
             <Button android:id="@+id/testNotif" style="@style/Btn" android:text="Test a notification" />
