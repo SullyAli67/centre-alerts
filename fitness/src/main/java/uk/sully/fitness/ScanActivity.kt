@@ -81,7 +81,7 @@ class ScanActivity : ComponentActivity() {
     }
 
     @Deprecated("Deprecated in Java")
-    override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
+    override fun onRequestPermissionsResult(code: Int, names: Array<String>, results: IntArray) {
         @Suppress("DEPRECATION")
         super.onRequestPermissionsResult(code, names, results)
         if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) start()
