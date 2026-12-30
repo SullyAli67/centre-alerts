@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Fitness</string>
+    <string name="widget_name">Today</string>
+    <string name="widget_about">Mark the day with one tap and see your week.</string>
+</resources>

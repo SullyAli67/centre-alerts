@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "centre-alerts"
 include(":app")
+include(":fitness")

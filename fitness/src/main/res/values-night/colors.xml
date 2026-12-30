@@ -1,0 +1,4 @@
+<resources>
+    <color name="page">#18212B</color><color name="card">#2A3846</color><color name="ink">#EDF2F6</color><color name="soft">#A9B7C4</color>
+    <bool name="light">false</bool>
+</resources>
