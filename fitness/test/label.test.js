@@ -24,3 +24,7 @@ t('online answers and barcodes', () => {
   a.equal(p.n.kcal, 538); a.equal(p.brand, 'Ferrero'); a.equal(p.portion, 15); a.equal(p.per, 'g'); a.equal(p.n.sugar, undefined); a.equal(L.online('1', { quantity: '330ml' }).per, 'ml');
   a.ok(L.validCode('3017620422003')); a.ok(!L.validCode('3017620422004')); a.ok(L.validCode('96385074')); a.equal(L.sameCode('012345678905'), '0012345678905');
 });
+t('the reader is wrong about the tilt', () => {
+  [[4, 0], [4, 1.5], [-6, -2], [8, 3], [-3, 0], [0, 4]].forEach(([real, said]) => { const w = page(two, real); w.forEach((x, i) => { x.a = said; x.y += (i % 5 - 2) * 0.8; }); const r = L.parse(w); want(r, right); });
+});
+t('a big label is still quick', () => { const many = Array.from({ length: 60 }, (_, i) => [400 + i * 30, [0, 'flour water sugar milk powder emulsifier']]); const s = Date.now(); want(L.parse(page([...two, ...many], 5)), right); a.ok(Date.now() - s < 1500); });

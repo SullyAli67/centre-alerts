@@ -5,10 +5,23 @@
   const median = a => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)] || 0;
   const r = (n, p = 2) => Math.round(n * 10 ** p) / 10 ** p;
 
+  /* The true tilt. The reader's own estimate can be a few degrees out, which on a wide table is enough to
+     slide figures into the wrong row, so try angles around it and keep the one that lines most words up. */
+  function level(words, h) {
+    const start = median(words.map(w => w.a || 0)), some = words.length > 220 ? words.filter((w, i) => i % Math.ceil(words.length / 220) === 0) : words;
+    let best = start, top = -1;
+    for (let d = 0; d <= 6; d += 0.25) for (const a of d ? [start - d, start + d] : [start]) {
+      const c = Math.cos(a * Math.PI / 180), s = Math.sin(a * Math.PI / 180), y = some.map(w => w.y * c - w.x * s); let score = 0;
+      for (let i = 0; i < y.length; i++) for (let j = 0; j < i; j++) { const g = (y[i] - y[j]) / (h * 0.25); if (g < 3 && g > -3) score += Math.exp(-g * g); }
+      if (score > top * 1.001) { top = score; best = a; }
+    }
+    return best;
+  }
+
   /* Words arrive with a centre (x, y), a size (w, h) and a tilt (a, degrees). Straighten, then group into rows. */
   function rows(words) {
     words = words.filter(w => w.t && w.t.trim());
-    const tilt = -median(words.map(w => w.a || 0)) * Math.PI / 180, c = Math.cos(tilt), s = Math.sin(tilt), h = median(words.map(w => w.h)) || 10;
+    const h = median(words.map(w => w.h)) || 10, tilt = -level(words, h) * Math.PI / 180, c = Math.cos(tilt), s = Math.sin(tilt);
     const flat = words.map(w => ({ ...w, x: w.x * c - w.y * s, y: w.x * s + w.y * c })).sort((a, b) => a.y - b.y), out = [];
     flat.forEach(w => { const l = out[out.length - 1]; if (l && Math.abs(w.y - l.y) < h * 0.6) { l.w.push(w); l.y = l.w.reduce((n, v) => n + v.y, 0) / l.w.length; } else out.push({ y: w.y, w: [w] }); });
     return out.map(l => { l.w.sort((a, b) => a.x - b.x); return { words: l.w, text: l.w.map(w => w.t).join(' ') }; });
