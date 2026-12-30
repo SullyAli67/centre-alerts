@@ -27,8 +27,10 @@ android {
         }
     }
     buildTypes {
+        debug { ndk { abiFilters += "x86_64" } }   // the virtual test phone
         release {
             isMinifyEnabled = false
+            ndk { abiFilters += "arm64-v8a" }   // the Fold; keeps the app file small
             signingConfig = signingConfigs.getByName("release")
         }
     }
@@ -41,4 +43,14 @@ android {
         abortOnError = false
         checkReleaseBuilds = false
     }
+}
+
+dependencies {
+    implementation("androidx.activity:activity:1.9.3")
+    implementation("androidx.camera:camera-camera2:1.4.1")
+    implementation("androidx.camera:camera-lifecycle:1.4.1")
+    implementation("androidx.camera:camera-view:1.4.1")
+    // The "bundled" versions: the readers are inside the app, so they work with no signal.
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }

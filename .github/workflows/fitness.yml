@@ -20,7 +20,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.11.1" }
       - name: Check the calculations
-        run: node --test fitness/test/calc.test.js
+        run: node --test fitness/test/calc.test.js fitness/test/label.test.js
       - name: Get the signing key
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -32,7 +32,9 @@ jobs:
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          gradle --no-daemon :fitness:assembleRelease :fitness:assembleDebug
+          set -o pipefail
+          gradle --no-daemon :fitness:assembleRelease :fitness:assembleDebug 2>&1 | tee build.log || { grep -E "^(e: |ERROR:|.*error:|.*What went wrong)" -A3 build.log | head -30 | sed 's/^/::error::/'; exit 1; }
+          echo "::notice::App file $(du -h fitness/build/outputs/apk/release/fitness-release.apk | cut -f1)"
           cp fitness/build/outputs/apk/release/fitness-release.apk Fitness-${{ github.run_number }}.apk
           rm -f app/centre.jks
       - uses: actions/upload-artifact@v4

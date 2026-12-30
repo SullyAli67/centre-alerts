@@ -10,7 +10,7 @@ const ACTIVE = [[1.2, 'Mostly sitting, little training'], [1.375, 'Train 1 to 3 
 /* ---- storage: the phone keeps it; a browser (for testing) keeps it in memory ---- */
 const bridge = window.Phone || (() => {
   const m = {};
-  return { all: () => JSON.stringify(m), put: (k, i, j) => { (m[k] = m[k] || {})[i] = JSON.parse(j); }, remove: (k, i) => { if (m[k]) m[k][i] = { gone: true }; }, saveCopy() {}, restoreCopy() {}, version: () => 'test' };
+  return { all: () => JSON.stringify(m), put: (k, i, j) => { (m[k] = m[k] || {})[i] = JSON.parse(j); }, remove: (k, i) => { if (m[k]) m[k][i] = { gone: true }; }, saveCopy() {}, restoreCopy() {}, scan() {}, lookup() {}, version: () => 'test' };
 })();
 let db = {};
 const reload = () => { db = JSON.parse(bridge.all()); };
@@ -71,6 +71,14 @@ const screens = {
       <button class="btn" data-act="edit" data-id="">Add a workout</button></section>
       <section><h2>What you've done</h2>${all.length ? `<ul class="rows">${all.slice(0, 40).map(s => `<li><button data-act="open-session" data-id="${s.id}"><b>${esc(s.name)}</b><span>${nice(s.date, { weekday: 'short', day: 'numeric', month: 'short' })}${setCount(s) ? ', ' + plural(setCount(s), 'set') : ''}${s.note ? ', ' + esc(s.note) : ''}</span></button></li>`).join('')}</ul>` : '<p class="hint">Nothing logged yet. Tap a workout to start one, or use the one-tap buttons on Today.</p>'}</section></div>`;
   },
+  scan() {
+    const f = foods();
+    return `<h1>Check before you buy</h1><div class="cols"><section>${pairWith ? `<div class="resume still"><b>Comparing with ${esc(get('foods', pairWith).name)}</b><span>Scan or choose the other product.</span><button class="quiet" data-act="pair-stop">Stop comparing</button></div>` : ''}
+      <button class="btn wide" data-act="scan">Scan a barcode</button><button class="btn plain wide" data-act="photo">Photograph a label</button>
+      <form class="inline" data-form="code"><input inputmode="numeric" name="v" maxlength="14" aria-label="Barcode number" placeholder="Or type the barcode number"><button class="btn plain">Look up</button></form>
+      <p class="hint">Nothing here is added to your day. New barcodes need a signal. Labels and anything you've checked before work offline.</p></section>
+      <section><h2>Checked before</h2>${f.length ? `${f.length > 6 ? `<input data-find aria-label="Search products" placeholder="Search" value="${esc(find)}">` : ''}<div id="found">${foodList()}</div>` : '<p class="hint">Products you check are kept here, ready for next time.</p>'}</section></div>`;
+  },
   calendar() {
     const now = C.today(), first = month || now.slice(0, 7) + '-01', days = daysMap(), all = sessions(), start = C.monday(first), ym = first.slice(0, 7);
     let cells = '', n = { good: 0, ok: 0, off: 0 };
@@ -115,6 +123,61 @@ const screens = {
       <div class="cols">${strength}<section><h2>What's working</h2>${patterns(pts, now)}</section></div>
       <section class="foot">${p ? '<button class="quiet" data-act="profile">Change my details</button>' : ''}<button class="quiet" data-act="copy">Save or restore a copy</button><p class="hint">These are estimates for spotting patterns, not medical advice. Version ${esc(bridge.version())}.</p></section>`;
   }
+};
+/* ---- food: look before you buy, never logged ---- */
+let pairWith = null, find = '', shot = null;
+const foods = () => list('foods').sort((a, b) => (b.seen || 0) - (a.seen || 0));
+const kc = f => f.n.kcal === undefined ? 'Calories missing' : `${Math.round(f.n.kcal)} calories in 100 ${f.per}`;
+const foodList = () => { const q = find.trim().toLowerCase(), f = foods().filter(x => x.id !== pairWith && (x.name + ' ' + (x.brand || '')).toLowerCase().includes(q)).slice(0, 60); return f.length ? `<ul class="rows">${f.map(x => `<li><button data-act="food" data-id="${x.id}"><b>${esc(x.name)}</b><span>${x.brand ? esc(x.brand) + ', ' : ''}${kc(x)}</span></button></li>`).join('')}</ul>` : '<p class="hint">No match.</p>'; };
+const fmt = (k, v) => v === undefined ? 'Not given' : k === 'kcal' ? String(Math.round(v)) : C.round(v, v < 1 ? 2 : 1) + ' g';
+function dayShare(kcal) { const p = get('meta', 'profile'), t = C.trend(weights()), w = t[t.length - 1]; if (!p || !w) return ''; const e = C.energy(w.t, p.cm, +C.today().slice(0, 4) - p.born, p.sex, p.active); return `, about ${Math.max(1, Math.round(kcal / e.day * 100))}% of what you use in a day`; }
+const portionLine = (f, g) => f.n.kcal === undefined || !(g > 0) ? '' : `<b>${Math.round(f.n.kcal * g / 100)} calories</b>${dayShare(f.n.kcal * g / 100)}`;
+function openFood(id) {
+  if (pairWith && pairWith !== id && get('foods', pairWith)) return compareSheet(pairWith, id);
+  const f = get('foods', id); put('foods', id, { ...f, seen: Date.now() }); foodSheet(id);
+}
+function foodSheet(id) {
+  const f = get('foods', id), bad = Label.check(f.n), g = f.portion || '';
+  open(headRow(esc(f.name)) + `<p class="hint">${[f.brand, f.size].filter(Boolean).map(esc).join(', ')}</p>
+    ${f.n.kcal === undefined ? '<p class="note">The online entry has no calories. Photograph the label to fill it in.</p>' : `<p class="big">${Math.round(f.n.kcal)}<small>calories in 100 ${f.per}</small></p>`}
+    ${bad.length ? `<p class="note">These figures don't add up. ${esc(bad[0])} Trust the packet, and correct them if you can.</p>` : ''}
+    <div class="portion"><label>A portion of <input inputmode="decimal" data-portion="${id}" value="${g}" aria-label="Portion size"> ${f.per}</label><p id="portion">${portionLine(f, g)}</p></div>
+    <table class="facts"><caption>In 100 ${f.per}</caption>${Label.KEYS.slice(1).map(k => { const b = Label.band(k, f.n[k], f.per); return `<tr class="${k === 'sat' || k === 'sugar' ? 'sub' : ''}"><th scope="row">${Label.NAMES[k]}</th><td>${fmt(k, f.n[k])}</td><td>${b ? `<i class="b-${b}"></i>${b}` : ''}</td></tr>`; }).join('')}</table>
+    <p class="hint">${f.src === 'mine' ? 'Your own figures, taken from the packet.' : 'Figures from Open Food Facts, which volunteers fill in. The packet is the final word.'} Low, medium and high are the UK food label bands.</p>
+    <button class="btn wide" data-act="pair" data-id="${id}">Compare with another</button>
+    <div class="actions"><button class="quiet" data-act="photo" data-id="${id}">Correct from a photo</button><button class="quiet" data-act="figures" data-id="${id}">Type corrections</button><button class="quiet danger" data-act="food-drop" data-id="${id}">Delete</button></div>`);
+}
+function compareSheet(a, b) {
+  const A = get('foods', a), B = get('foods', b); pairWith = null; put('foods', b, { ...B, seen: Date.now() });
+  const short = f => esc(f.name.length > 34 ? f.name.slice(0, 32) + '…' : f.name), d = (A.n.kcal === undefined || B.n.kcal === undefined) ? null : Math.round(A.n.kcal) - Math.round(B.n.kcal);
+  const lead = d === null ? "One of these has no calorie figure, so there's no overall answer." : Math.abs(d) < 5 ? 'Almost the same calories, weight for weight.' : `${short(d < 0 ? A : B)} has ${Math.abs(d)} fewer calories in every 100 ${A.per === B.per ? A.per : 'g or ml'}.`;
+  const lessGood = { protein: 1, fibre: 1 }, line = (k, name, x, y) => { const diff = x !== undefined && y !== undefined && k !== 'carb' && fmt(k, x) !== fmt(k, y), win = diff ? ((x < y) !== !!lessGood[k] ? 0 : 1) : -1; return `<tr><th scope="row">${name}</th>${[x, y].map((v, i) => `<td class="${win === i ? 'win' : ''}">${fmt(k, v)}${win === i ? '<span class="sr"> (better)</span>' : ''}</td>`).join('')}</tr>`; };
+  const portion = A.portion && B.portion && d !== null ? line('kcal', 'Calories a portion', A.n.kcal * A.portion / 100, B.n.kcal * B.portion / 100) + `<tr><th scope="row">Portion size</th><td>${A.portion} ${A.per}</td><td>${B.portion} ${B.per}</td></tr>` : '';
+  open(headRow('Side by side') + `<p class="lead">${lead}</p><table class="facts versus"><tr><td></td><th scope="col"><button data-act="food" data-id="${a}">${short(A)}</button></th><th scope="col"><button data-act="food" data-id="${b}">${short(B)}</button></th></tr>${Label.KEYS.map(k => line(k, Label.NAMES[k], A.n[k], B.n[k])).join('')}${portion}</table><p class="hint">Per 100 ${A.per === B.per ? A.per : 'g or ml'} unless it says portion. The better figure is marked: lower for most, higher for fibre and protein.</p>`);
+}
+function figuresSheet(id, read, code) {
+  const old = id && get('foods', id), n = { ...(old ? old.n : {}), ...(read ? read.n : {}) }, per = read && Object.keys(read.n).length ? read.per : old ? old.per : 'g', nothing = read && !Object.keys(read.n).length;
+  shot = { id: id || null, code: code || null };
+  open(headRow(read ? 'Check against the packet' : old ? 'Correct the figures' : 'Add a product') + `${read && read.photo ? `<img class="shot" src="${read.photo}" alt="Your photo of the label">` : ''}
+    ${nothing ? '<p class="note">No figures could be read. Try again closer, flatter and with more light, or type them in.</p>' : read ? `<p>${read.missing.length ? 'Not found: ' + read.missing.map(k => Label.NAMES[k].toLowerCase()).join(', ') + '. ' : ''}${read.guessed.length ? 'Look twice at ' + read.guessed.map(k => Label.NAMES[k].toLowerCase()).join(', ') + ', where a letter g looked like a 9. ' : ''}${read.energyClash ? 'The two energy figures disagree, so check the calories. ' : ''}Fix anything that doesn't match, then save.</p>` : ''}
+    <form data-form="figures"><label class="field">Product name<input name="name" maxlength="80" value="${esc(old ? old.name : '')}" placeholder="Greek yoghurt"></label>
+    <label class="field">Figures are for<select name="per"><option value="g" ${per === 'g' ? 'selected' : ''}>100 g</option><option value="ml" ${per === 'ml' ? 'selected' : ''}>100 ml</option></select></label>
+    <div class="grid2">${Label.KEYS.map(k => `<label class="field ${read && read.guessed.includes(k) ? 'look' : ''}">${Label.NAMES[k]}${k === 'kcal' ? ' (kcal)' : ' (g)'}<input name="${k}" inputmode="decimal" value="${n[k] === undefined ? '' : n[k]}"></label>`).join('')}<label class="field">Your portion (${per})<input name="portion" inputmode="decimal" value="${(old && old.portion) || ''}"></label></div>
+    <p class="note" id="sums" hidden></p><p class="error" role="alert"></p><div class="actions"><button class="btn">Save product</button>${read ? `<button type="button" class="quiet" data-act="photo" data-id="${id || ''}" data-code="${code || ''}">Take it again</button>` : ''}</div></form>`); sums();
+}
+const typed = () => { const n = {}; Label.KEYS.forEach(k => { const v = num($(`[data-form=figures] [name=${k}]`).value); if (v !== null && v >= 0) n[k] = v; }); return n; };
+function sums() { const e = $('#sums'); if (!e) return; const c = Label.check(typed()); e.hidden = !c.length; e.textContent = c.length ? c.join(' ') + ' Check them against the packet.' : ''; }
+function gotCode(raw) {
+  const code = Label.sameCode(raw), f = get('foods', code); if (f) return openFood(code);
+  open(headRow('Looking it up') + `<p>Barcode ${esc(code)}</p>`); shot = { code, waiting: true }; bridge.lookup(code);
+}
+window.onScan = (what, code) => { if (what === 'code') gotCode(code); else if (what === 'denied') open(headRow('Camera is off') + "<p>Fitness needs the camera to scan. Open your phone's Settings, then Apps, Fitness, Permissions, and allow the camera. You can still type a barcode number.</p>"); };
+window.onLabel = r => { const back = JSON.parse(r.back || '{}'); figuresSheet(back.id, { ...Label.parse(r.words), photo: r.photo }, back.code); };
+window.onLookup = (code, state, product) => {
+  if (!sheet.open || !shot || !shot.waiting || shot.code !== code) { if (state !== 'found') return; }
+  if (state === 'found') { if (!get('foods', code)) put('foods', code, { ...Label.online(code, product), seen: Date.now() }); if (sheet.open && shot && shot.code === code) { shot = null; openFood(code); } else render(); return; }
+  const t = { missing: ['Not in the database', "Nobody has added this product yet. Photograph its label and it's yours for next time, signal or not."], offline: ['No signal', "This barcode hasn't been checked before, so it needs a connection. Photograph the label instead, which works offline."], busy: ['The database is busy', 'Try again in a minute, or photograph the label.'] }[state];
+  open(headRow(t[0]) + `<p>${t[1]}</p><button class="btn wide" data-act="photo" data-code="${code}">Photograph the label</button>${state === 'missing' ? '' : `<button class="btn plain wide" data-act="again" data-code="${code}">Try again</button>`}<button class="quiet" data-act="figures" data-code="${code}">Type the figures</button>`);
 };
 const setCount = s => Object.values(s.sets || {}).reduce((n, a) => n + a.length, 0);
 const weighRow = () => '<form class="inline" data-form="weight"><input inputmode="decimal" name="v" aria-label="Weight in kilograms" placeholder="Today\'s weight"><span>kg</span><button class="btn">Save</button></form>';
@@ -209,7 +272,7 @@ function profileSheet() {
 
 let toastTimer;
 function toast(t, undo) { const el = $('#toast'); el.innerHTML = `<span>${esc(t)}</span>${undo ? '<button>Undo</button>' : ''}`; if (undo) $('button', el).onclick = () => { undo(); el.hidden = true; render(); }; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => el.hidden = true, undo ? 6000 : 2500); (sheet.open ? sheet : document.body).append(el); }
-sheet.addEventListener('close', () => { document.body.append($('#toast')); if (sheetDay || live || editing) { sheetDay = null; live = null; editing = null; render(); } });
+sheet.addEventListener('close', () => { document.body.append($('#toast')); shot = null; if (sheetDay || live || editing || tab === 'scan') { sheetDay = null; live = null; editing = null; render(); } });
 function remove(kind, id, text) { const old = { ...(db[kind] || {})[id] }; drop(kind, id); toast(text, () => put(kind, id, old)); }
 function render() { $('#view').innerHTML = screens[tab](); document.querySelectorAll('nav button').forEach(b => b.toggleAttribute('aria-current', b.dataset.tab === tab)); }
 
@@ -231,12 +294,23 @@ const acts = {
   range(d) { range = +d.v; render(); }, profile() { profileSheet(); }, close,
   weights() { open(headRow('Every weigh-in') + `<ul class="rows plainrows">${weights().reverse().map(w => `<li><b>${w.kg} kg</b><span>${nice(w.d, { day: 'numeric', month: 'short', year: 'numeric' })}</span><button class="quiet" data-act="weight-del" data-k="${w.d}">Delete</button></li>`).join('')}</ul>`); },
   'weight-del'(d) { const old = db.weights[d.k]; drop('weights', d.k); acts.weights(); toast('Weigh-in deleted', () => { put('weights', d.k, old); acts.weights(); }); },
+  scan() { bridge.scan('code', '{}'); }, photo(d) { bridge.scan('label', JSON.stringify({ id: d.id || '', code: d.code || '' })); }, again(d) { gotCode(d.code); },
+  food(d) { openFood(d.id); }, figures(d) { figuresSheet(d.id, null, d.code); },
+  pair(d) { close(); pairWith = d.id; tab = 'scan'; render(); scrollTo(0, 0); }, 'pair-stop'() { pairWith = null; render(); },
+  'food-drop'(d) { if (pairWith === d.id) pairWith = null; remove('foods', d.id, 'Product deleted'); close(); },
   copy() { open(headRow('Save or restore a copy') + '<p>Everything is kept on this phone only. If you uninstall the app or lose the phone, it goes too, so save a copy now and then until home syncing is added.</p><button class="btn" data-act="copy-save">Save a copy</button><h3>Restore</h3><p>This replaces everything in the app now with the copy you choose.</p><button class="btn plain" data-act="copy-load">Choose a copy to restore</button>'); },
   'copy-save'() { bridge.saveCopy(); }, 'copy-load'() { bridge.restoreCopy(); }
 };
 const again = k => { if (sheetDay) daySheet(k); render(); };
 const keep = f => { const y = sheet.scrollTop; f(); sheet.scrollTop = y; };
 const forms = {
+  code(f) { const v = f.v.value.replace(/\D/g, ''); if (!Label.validCode(v)) return toast("That isn't a complete barcode number. Check the digits"); document.activeElement.blur(); gotCode(v); },
+  figures(f) {
+    const n = typed(), name = f.name.value.trim(), err = $('.error', sheet); if (!name) { f.name.focus(); return err.textContent = 'Give the product a name so you can find it again.'; }
+    if (n.kcal === undefined) { f.kcal.focus(); return err.textContent = 'Enter the calories (kcal).'; }
+    const id = shot.id || shot.code || 'own-' + newId(), old = get('foods', id) || {}, portion = num(f.portion.value);
+    put('foods', id, { name, brand: old.brand || '', size: old.size || '', per: f.per.value, n, portion: portion > 0 ? portion : null, src: 'mine', seen: Date.now() }); shot = null; openFood(id); toast('Product saved');
+  },
   weight(f) { const v = num(f.v.value); if (!(v >= 30 && v <= 300)) return toast('Enter a weight between 30 and 300 kg'); const k = C.today(), old = get('weights', k), kg = C.round(v); put('weights', k, { kg }); document.activeElement.blur(); render(); toast(kg + ' kg saved', () => old ? put('weights', k, old) : drop('weights', k)); },
   waist(f) { const v = num(f.v.value); if (!(v >= 40 && v <= 200)) return toast('Enter a waist between 40 and 200 cm'); put('waists', C.today(), { cm: C.round(v) }); document.activeElement.blur(); render(); toast('Waist saved'); },
   'live-ex'(f) { const n = f.v.value.trim(); if (!n) return; if (live.ex.some(e => e.n.toLowerCase() === n.toLowerCase())) return toast('Already in this workout'); live.ex.push({ n, sets: [{ kg: '', reps: '' }] }); const w = get('workouts', live.w); if (w && !w.ex.includes(n)) put('workouts', live.w, { name: w.name, n: w.n, ex: [...w.ex, n] }); draft(); keep(sessionSheet); },
@@ -248,10 +322,10 @@ const forms = {
     put('meta', 'profile', { cm, born, sex: f.sex.value, lower: f.lower.value === '1', active: +f.active.value }); close(); toast('Details saved');
   }
 };
-document.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; month = null; render(); scrollTo(0, 0); return; } const b = e.target.closest('[data-act]'); if (b) acts[b.dataset.act](b.dataset); else hover(e); });
+document.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; month = null; find = ''; render(); scrollTo(0, 0); return; } const b = e.target.closest('[data-act]'); if (b) acts[b.dataset.act](b.dataset); else hover(e); });
 document.addEventListener('pointermove', hover);
 document.addEventListener('submit', e => { e.preventDefault(); forms[e.target.dataset.form](e.target.elements); });
-document.addEventListener('input', e => { const t = e.target; if (t.dataset.set && live) { const [i, j, f] = t.dataset.set.split(','); live.ex[i].sets[j][f] = t.value; draft(); } else if ('note' in t.dataset && live) { live.note = t.value; draft(); } else if ('ename' in t.dataset && editing) editing.name = t.value; });
+document.addEventListener('input', e => { const t = e.target; if (t.dataset.set && live) { const [i, j, f] = t.dataset.set.split(','); live.ex[i].sets[j][f] = t.value; draft(); } else if ('note' in t.dataset && live) { live.note = t.value; draft(); } else if ('ename' in t.dataset && editing) editing.name = t.value; else if ('find' in t.dataset) { find = t.value; $('#found').innerHTML = foodList(); } else if (t.dataset.portion) { const f = get('foods', t.dataset.portion), g = num(t.value); $('#portion').innerHTML = portionLine(f, g); put('foods', t.dataset.portion, { ...f, portion: g > 0 ? g : null }); } else if (t.closest('[data-form=figures]')) sums(); });
 
 /* ---- called by the phone ---- */
 window.goBack = () => { if (sheet.open) { close(); return true; } if (tab !== 'today') { tab = 'today'; render(); return true; } return false; };

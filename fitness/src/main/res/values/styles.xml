@@ -8,4 +8,7 @@
         <item name="android:windowLightStatusBar">@bool/light</item>
         <item name="android:windowLightNavigationBar">@bool/light</item>
     </style>
+    <style name="Scan" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 </resources>

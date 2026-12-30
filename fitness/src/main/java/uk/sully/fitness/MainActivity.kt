@@ -13,11 +13,13 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import org.json.JSONObject
+import java.io.File
 
 /** Shows the screens, which are files inside the app, and saves what they send. */
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private var ready = false
+    private val waiting = ArrayDeque<String>()   // answers that arrive before the screen has loaded
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(state: Bundle?) {
@@ -30,7 +32,10 @@ class MainActivity : Activity() {
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true
-                override fun onPageFinished(v: WebView, url: String) { ready = true }
+                override fun onPageFinished(v: WebView, url: String) {
+                    ready = true
+                    while (waiting.isNotEmpty()) web.evaluateJavascript(waiting.removeFirst(), null)
+                }
             }
             addJavascriptInterface(Bridge(), "Phone")
             loadUrl("file:///android_asset/index.html")
@@ -56,6 +61,8 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    private fun tell(js: String) { if (ready) web.evaluateJavascript(js, null) else waiting.add(js) }
+
     private fun refresh(message: String) {
         if (ready) web.evaluateJavascript("refresh(${JSONObject.quote(message)})", null)
     }
@@ -68,8 +75,9 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(request: Int, result: Int, intent: Intent?) {
         super.onActivityResult(request, result, intent)
-        val uri = intent?.data ?: return
-        if (result != RESULT_OK) return
+        if (result != RESULT_OK || intent == null) return
+        if (request == SCAN) return scanned(intent)
+        val uri = intent.data ?: return
         try {
             if (request == SAVE) {
                 contentResolver.openOutputStream(uri, "wt")!!.use { it.write(Store.all(this).toByteArray()) }
@@ -84,7 +92,34 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun scanned(from: Intent) {
+        val code = from.getStringExtra("code")
+        when {
+            code != null -> tell("onScan('code', ${JSONObject.quote(code)})")
+            from.getBooleanExtra("denied", false) -> tell("onScan('denied')")
+            from.getBooleanExtra("label", false) -> {
+                val file = File(cacheDir, ScanActivity.HANDOVER)
+                val json = try { JSONObject(file.readText()) } catch (e: Exception) { return } finally { file.delete() }
+                tell("onLabel($json)")
+            }
+        }
+    }
+
     inner class Bridge {
+        @JavascriptInterface fun scan(mode: String, back: String) = runOnUiThread {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(this@MainActivity, ScanActivity::class.java)
+                .putExtra(ScanActivity.MODE, mode).putExtra(ScanActivity.BACK, back), SCAN)
+        }
+
+        @JavascriptInterface fun lookup(code: String) {
+            val version = version()
+            Thread {
+                val (state, product) = Lookup.product(code, version)
+                runOnUiThread { if (!isDestroyed) tell("onLookup(${JSONObject.quote(code)}, '$state', ${product ?: "null"})") }
+            }.start()
+        }
+
         @JavascriptInterface fun all() = Store.all(this@MainActivity)
         @JavascriptInterface fun version(): String = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
 
@@ -110,5 +145,5 @@ class MainActivity : Activity() {
         }
     }
 
-    private companion object { const val SAVE = 1; const val LOAD = 2 }
+    private companion object { const val SAVE = 1; const val LOAD = 2; const val SCAN = 3 }
 }
