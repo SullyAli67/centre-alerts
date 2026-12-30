@@ -21,6 +21,11 @@ saved > shots/saved.json
 adb shell am start -W -n $P/.ReadTest
 for i in $(seq 1 40); do sleep 2; adb shell run-as $P cat files/read.json > shots/read.json 2>/dev/null && [ -s shots/read.json ] && grep -q refused shots/read.json && break; done
 node fitness/test/read.check.js shots/read.json || BAD=1
+python3 fitness/test/home_run.py > shots/home.txt 2>&1 & HOMEPID=$!
+adb shell am start -W -n $P/.HomeTest -f 0x14008000
+for i in $(seq 1 60); do sleep 2; adb shell run-as $P cat cache/home.json > shots/home.json 2>/dev/null && grep -q end shots/home.json && break; done
+if grep -q '"ok":true' shots/home.json; then echo "::notice::home sync $(cat shots/home.json)"; else echo "::error::home sync $(cat shots/home.json | cut -c1-600) $(tail -3 shots/home.txt | tr '\n' ' ')"; BAD=1; fi
+kill $HOMEPID || true
 adb shell pm grant $P android.permission.CAMERA
 for mode in code label watch picture; do adb shell am start -W -n $P/.ScanActivity --es mode $mode -f 0x14008000; snap 7-camera-$mode 6; adb shell uiautomator dump /sdcard/ui.xml >/dev/null; echo "::notice::camera $mode shows: $(adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"' | tr '\n' ' ')"; done
 adb logcat -d > shots/log.txt

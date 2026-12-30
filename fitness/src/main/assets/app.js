@@ -10,7 +10,7 @@ const ACTIVE = [[1.2, 'Mostly sitting, little training'], [1.375, 'Train 1 to 3 
 /* ---- storage: the phone keeps it; a browser (for testing) keeps it in memory ---- */
 const bridge = window.Phone || (() => {
   const m = {};
-  return { all: () => JSON.stringify(m), put: (k, i, j) => { (m[k] = m[k] || {})[i] = JSON.parse(j); }, remove: (k, i) => { if (m[k]) m[k][i] = { gone: true }; }, saveCopy() {}, restoreCopy() {}, scan() {}, lookup() {}, secret() {}, dropPicture() {}, picture: id => (window.fakePictures || {})[id] || '', version: () => 'test' };
+  return { all: () => JSON.stringify(m), put: (k, i, j) => { (m[k] = m[k] || {})[i] = JSON.parse(j); }, remove: (k, i) => { if (m[k]) m[k][i] = { gone: true }; }, saveCopy() {}, restoreCopy() {}, scan() {}, lookup() {}, secret() {}, dropPicture() {}, home: () => JSON.stringify(window.fakeHome || { state: 'none' }), homeConnect() {}, homeCancel() {}, homeSync() {}, homeLeave() {}, picture: id => (window.fakePictures || {})[id] || '', version: () => 'test' };
 })();
 let db = {};
 const reload = () => { db = JSON.parse(bridge.all()); };
@@ -23,16 +23,16 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 function seed() {
   if (get('meta', 'seeded')) return;
   const start = { Push: ['Bench press', 'Overhead press'], Pull: ['Row', 'Pull-down'], Legs: ['Squat', 'Deadlift'], Conditioning: [], Walk: [] };
-  Object.entries(start).forEach(([name, ex], i) => put('workouts', name.toLowerCase(), { name, ex, n: i }));
-  put('meta', 'seeded', { yes: true });
+  Object.entries(start).forEach(([name, ex], i) => put('workouts', name.toLowerCase(), { name, ex, n: i, seed: true }));
+  put('meta', 'seeded', { yes: true, seed: true });
 }
 /* Runs came later: give existing copies of the app a Run workout and distance on Walk, once. */
 function addRuns() {
   if (get('meta', 'runs')) return;
-  const all = list('workouts'), run = all.find(w => /^run/i.test(w.name)), walk = all.find(w => /^walk/i.test(w.name)), set = w => { const { id, ...o } = w; put('workouts', id, { ...o, track: true }); };
-  if (run) set(run); else put('workouts', 'run', { name: 'Run', ex: [], n: 3.5, track: true });
+  const all = list('workouts'), run = all.find(w => /^run/i.test(w.name)), walk = all.find(w => /^walk/i.test(w.name)), set = w => { const { id, ...o } = w; put('workouts', id, { ...o, track: true, ...(o.t > 1 ? {} : { seed: true }) }); };
+  if (run) set(run); else put('workouts', 'run', { name: 'Run', ex: [], n: 3.5, track: true, seed: true });
   if (walk) set(walk);
-  put('meta', 'runs', { yes: true });
+  put('meta', 'runs', { yes: true, seed: true });
 }
 const daysMap = () => Object.fromEntries(list('days').map(d => [d.id, d]));
 const sessions = () => list('sessions').sort((a, b) => a.date === b.date ? (a.id < b.id ? 1 : -1) : a.date < b.date ? 1 : -1);
@@ -129,7 +129,8 @@ const screens = {
     const lf = Object.entries(C.lifts(sessions())).sort((a, b) => a[1][a[1].length - 1].d < b[1][b[1].length - 1].d ? 1 : -1);
     const strength = `<section><h2>Strength</h2>${lf.length ? `<ul class="lifts">${lf.map(([n, l]) => { const a = l[0].max, z = l[l.length - 1].max, d = C.round(z - a); return `<li><div><b>${esc(n)}</b><span>${l.length < 2 ? 'First record' : d === 0 ? 'Same as when you started' : (d > 0 ? 'Up ' : 'Down ') + Math.abs(d) + ' kg since ' + nice(l[0].d, { day: 'numeric', month: 'short' })}</span></div>${spark(l.map(x => x.max))}<strong>${Math.round(z)} kg</strong></li>`; }).join('')}</ul><p class="hint">The most you could probably lift once, worked out from sets of 12 reps or fewer.</p>` : '<p class="hint">Add weights and reps to a workout and your progress on each lift shows here.</p>'}</section>`;
     return `<h1>Health</h1><div class="cols"><section class="weightcard"><h2>Weight</h2>${head}${pts.length > 1 ? chart(tr) : ''}${weighRow()}${pts.length ? '<button class="quiet" data-act="weights">See every weigh-in</button>' : ''}</section><div>${body}</div></div>
-      <div class="cols"><section><h2>What your numbers say</h2>${insightsBlock(now)}</section><div>${strength}<section><h2>Runs and walks</h2>${runsBlock(now)}</section><section><h2>Progress pictures</h2><p class="hint">${plural(pics().length, 'picture')}. They stay inside this app and never go to your gallery or Google Photos.</p><button class="btn plain wide" data-act="pics">Open pictures</button></section></div></div>
+      <div class="cols"><section><h2>What your numbers say</h2>${insightsBlock(now)}</section><div>${strength}<section><h2>Runs and walks</h2>${runsBlock(now)}</section><section><h2>Progress pictures</h2><p class="hint">${plural(pics().length, 'picture')}. They stay out of your gallery and Google Photos.</p><button class="btn plain wide" data-act="pics">Open pictures</button></section></div></div>
+      <section class="foot" id="homebox">${homeBlock()}</section>
       <section class="foot">${p ? '<button class="quiet" data-act="profile">Change my details</button>' : ''}<button class="quiet" data-act="copy">Save or restore a copy</button><p class="hint">These are estimates for spotting patterns, not medical advice. Version ${esc(bridge.version())}.</p></section>`;
   }
 };
@@ -208,6 +209,22 @@ function eatList() {
   return all.length ? `<ul class="rows">${all.map(f => `<li><button data-act="food" data-id="${f.id}"><b>${esc(f.name)}</b><span>${kc(f)}</span></button></li>`).join('')}</ul>${q ? '' : '<p class="hint">Search to see more.</p>'}` : '<p class="hint">Nothing by that name.</p>';
 }
 
+/* ---- the backup at home ---- */
+const homeNow = () => JSON.parse(bridge.home()), safe = () => homeNow().state === 'linked';
+function homeBlock() {
+  const h = homeNow(), why = { away: 'Couldn\'t reach it. Check this phone is on the home Wi-Fi.', notfound: 'Couldn\'t find it. Check this phone is on the home Wi-Fi, and that fitness.py is installed on the bot.', refused: h.state === 'linked' ? 'The command centre no longer knows this phone. Connect again.' : 'The request wasn\'t approved.', busy: 'It\'s busy with another request. Try again in half a minute.' }[h.trouble];
+  if (h.state === 'searching') return '<h2>Backup at home</h2><p>Looking for the command centre on your Wi-Fi. This can take a few seconds.</p>';
+  if (h.state === 'asking') return `<h2>Backup at home</h2><p>Found it. Open Telegram, check the bot shows this number, then tap <b>/fitnessallow</b>.</p><p class="big">${esc(h.number)}</p><button class="quiet" data-act="home-cancel">Cancel</button>`;
+  if (h.state !== 'linked') return `<h2>Backup at home</h2><p>Keep a copy of your entries and progress pictures on the command centre. It updates by itself whenever you're on the home Wi-Fi, and brings everything back on a new phone.</p>${why ? `<p class="note">${why}</p>` : ''}<button class="btn wide" data-act="home-connect">Connect</button>`;
+  const d = h.last ? new Date(h.last) : null, when = d ? `${C.key(d) === C.key(new Date()) ? 'today' : nice(C.key(d), { weekday: 'long', day: 'numeric', month: 'long' })} at ${clockAt(h.last)}` : '';
+  return `<h2>Backup at home</h2><p>${h.syncing ? 'Syncing now.' : d ? `Last synced ${when}.` : 'Connected. Waiting for the first sync.'}${h.waiting && !h.syncing ? ` ${plural(h.waiting, 'change')} will go next time you're home.` : ''}</p>${h.trouble === 'refused' ? `<p class="note">${why}</p><button class="btn" data-act="home-connect">Connect again</button>` : `<button class="quiet flat" data-act="home-sync">Sync now</button>`} <button class="quiet" data-act="home-leave">Disconnect</button>`;
+}
+let homeSeen = 0;
+window.onHome = () => {
+  const h = homeNow(); if (h.last && h.last !== homeSeen && !h.syncing) { const first = homeSeen; homeSeen = h.last; reload(); if (first !== 0 || tab === 'health') { const a = document.activeElement; if (!(a && a.closest('#view') && a.tagName === 'INPUT' && a.value)) return render(); } }
+  const box = $('#homebox'); if (box) box.innerHTML = homeBlock();
+};
+
 /* ---- build a plate ---- */
 let plan = null;
 const usuals = () => list('meals').sort((a, b) => (b.used || 0) - (a.used || 0));
@@ -264,7 +281,7 @@ function picsSheet() {
   open(headRow('Progress pictures') + `<div class="ranges">${Object.entries(POSES).map(([k, t]) => `<button data-act="pose" data-v="${k}" aria-pressed="${pose === k}">${t}</button>`).join('')}</div>
     ${!all.length ? `<p class="gap">No ${POSES[pose].toLowerCase()} pictures yet. Same spot, same light and same time of day make the best comparison. Every two to four weeks is enough to see a change.</p>` : all.length === 1 ? `<div class="pair one">${side(all[0], 0)}</div>` : `<div class="pair">${side(l, 0)}${side(r, 1)}</div><p class="gap">${l.id === r.id ? 'Choose two different dates to compare.' : `${plural(Math.abs(C.gap(l.date, r.date)), 'day')} apart.`}</p>`}
     <button class="btn wide" data-act="pic-take">Take a ${POSES[pose].toLowerCase()} picture</button>${all.length ? `<details><summary>Delete a picture</summary><ul class="rows plainrows">${all.slice().reverse().map(p => `<li><b>${day(p)}</b><button class="quiet danger" data-act="pic-drop" data-id="${p.id}">Delete</button></li>`).join('')}</ul></details>` : ''}
-    <p class="hint">Kept inside this app on this phone. Screenshots are blocked while they're open. They aren't part of "Save a copy", so uninstalling the app deletes them until the home backup is built.</p>`);
+    <p class="hint">Kept inside this app on this phone. Screenshots are blocked while they're open. ${safe() ? 'They are backed up to your command centre at home.' : 'They aren\'t part of "Save a copy", so connect the backup at the bottom of Health to keep them safe.'}</p>`);
   shot = { pics: true };
 }
 window.onPicture = (id, back) => { const b = JSON.parse(back || '{}'); pose = b.pose || pose; put('pictures', id, { date: C.today(), pose }); pair = null; tab = 'health'; render(); picsSheet(); };
@@ -396,7 +413,8 @@ function profileSheet() {
 
 let toastTimer, exactTimer;
 function toast(t, undo) { const el = $('#toast'); el.innerHTML = `<span>${esc(t)}</span>${undo ? '<button>Undo</button>' : ''}`; if (undo) $('button', el).onclick = () => { undo(); el.hidden = true; render(); }; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => el.hidden = true, undo ? 6000 : 2500); (sheet.open ? sheet : document.body).append(el); }
-sheet.addEventListener('close', () => { if (shot && shot.pics) bridge.secret(false); eatFor = null; fromAdd = false; document.body.append($('#toast')); shot = null; if (sheetDay || live || editing || tab === 'scan') { sheetDay = null; live = null; editing = null; render(); } });
+sheet.addEventListener('close', () => { if (sheet.open) return;   // already reopened for something else
+  if (shot && shot.pics) bridge.secret(false); eatFor = null; fromAdd = false; document.body.append($('#toast')); shot = null; if (sheetDay || live || editing || tab === 'scan') { sheetDay = null; live = null; editing = null; render(); } });
 function remove(kind, id, text) { const old = { ...(db[kind] || {})[id] }; drop(kind, id); toast(text, () => put(kind, id, old)); }
 function render() { $('#view').innerHTML = screens[tab](); document.querySelectorAll('nav button').forEach(b => b.toggleAttribute('aria-current', b.dataset.tab === tab)); }
 
@@ -426,6 +444,7 @@ const acts = {
   eat(d) { const f = foodOf(d.id), a = amountOf(f), id = newId(), k = eatFor || C.today(); put('eaten', id, { date: k, food: d.id, name: f.name, what: a.text, g: C.round(a.g), n: Object.fromEntries(Object.entries(Amounts.scale(f.n, a.g)).map(([x, v]) => [x, C.round(v, 2)])) }); setAmount(d.id, { u: a.u.id, q: a.q }); const more = fromAdd && eatFor; more ? addSheet() : close(); toast('Added to ' + (k === C.today() ? 'today' : nice(k, { weekday: 'long' })), () => { drop('eaten', id); if (more && sheet.open) addSheet(); }); },
   'eat-add'(d) { sheetDay = null; addSheet(d.k || ''); }, 'eat-drop'(d) { remove('eaten', d.id, 'Removed'); again(sheetDay); }, 'to-health'() { close(); tab = 'health'; render(); scrollTo(0, 0); if (!get('meta', 'profile')) profileSheet(); },
   'fast-start'() { fastSheet(false); }, 'fast-end'() { fastSheet(true); }, 'fast-drop'() { const f = openFast(); close(); if (f) { const { id, ...o } = f; drop('fasts', id); render(); toast('Fast cancelled', () => put('fasts', id, o)); } },
+  'home-connect'() { bridge.homeConnect(); onHome(); }, 'home-cancel'() { bridge.homeCancel(); onHome(); }, 'home-sync'() { bridge.homeSync(); onHome(); }, 'home-leave'(d, b) { if (b.dataset.sure) { bridge.homeLeave(); onHome(); toast('Disconnected. The copy at home is kept'); } else { b.dataset.sure = 1; b.textContent = 'Tap again to disconnect'; } },
   plate() { if (!eatFor) eatFor = C.today(); plan = Plate.blank(); plateSheet(); },
   'plate-food'(d) { if (plan.items.length >= 6 && !plan.items.some(i => i.id === d.id)) return toast('Six foods is the most for one plate'); plan = Plate.toggle(plan, d.id); redoPlate(); },
   'plate-less'(d) { const i = plan.items.find(x => x.id === d.id); plan = i.parts === 1 ? Plate.toggle(plan, d.id) : Plate.share(plan, d.id, -1); redoPlate(); }, 'plate-more'(d) { plan = Plate.share(plan, d.id, 1); redoPlate(); }, 'plate-set'(d) { plan[d.k] = d.v; redoPlate(); },
@@ -439,7 +458,7 @@ const acts = {
   'pic-drop'(d, b) { if (b.dataset.sure) { drop('pictures', d.id); bridge.dropPicture(d.id); pair = null; picsSheet(); toast('Picture deleted'); } else { b.dataset.sure = 1; b.textContent = 'Tap again to delete for good'; } }, figures(d) { figuresSheet(d.id, null, d.code); },
   pair(d) { close(); pairWith = d.id; tab = 'scan'; render(); scrollTo(0, 0); }, 'pair-stop'() { pairWith = null; render(); },
   'food-drop'(d) { if (pairWith === d.id) pairWith = null; remove('foods', d.id, 'Product deleted'); close(); },
-  copy() { open(headRow('Save or restore a copy') + '<p>Everything is kept on this phone only. If you uninstall the app or lose the phone, it goes too, so save a copy now and then until home syncing is added.</p><button class="btn" data-act="copy-save">Save a copy</button><h3>Restore</h3><p>This replaces everything in the app now with the copy you choose.</p><button class="btn plain" data-act="copy-load">Choose a copy to restore</button>'); },
+  copy() { open(headRow('Save or restore a copy') + `<p>${safe() ? 'Your entries are backed up at home already. A copy is an extra.' : 'Everything is kept on this phone only. If you uninstall the app or lose the phone, it goes too.'} Progress pictures aren\'t included in a copy.</p><button class="btn" data-act="copy-save">Save a copy</button><h3>Restore</h3><p>This replaces everything in the app now with the copy you choose.</p><button class="btn plain" data-act="copy-load">Choose a copy to restore</button>`); },
   'copy-save'() { bridge.saveCopy(); }, 'copy-load'() { bridge.restoreCopy(); }
 };
 const nudge = (id, way) => { const a = amountOf(foodOf(id)); setAmount(id, { u: a.u.id, q: Amounts.step(a.u, a.q, way) }); keep(() => foodSheet(id)); };

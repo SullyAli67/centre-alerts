@@ -2,6 +2,7 @@ package uk.sully.fitness
 
 import android.content.Context
 import android.util.AtomicFile
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
@@ -54,8 +55,11 @@ object Store {
     @Synchronized fun put(c: Context, kind: String, id: String, record: JSONObject) {
         val d = load(c)
         val box = d.optJSONObject(kind) ?: JSONObject().also { d.put(kind, it) }
-        box.put(id, record.put("t", System.currentTimeMillis()))
+        // Things the app puts in by itself on a new phone never replace what a backup holds.
+        val first = record.optBoolean("seed").also { record.remove("seed") }
+        box.put(id, record.put("t", if (first) 1L else System.currentTimeMillis()))
         save(c)
+        Home.changed(c)
     }
 
     fun remove(c: Context, kind: String, id: String) = put(c, kind, id, JSONObject().put("gone", true))
@@ -65,9 +69,53 @@ object Store {
         val new = JSONObject(text)
         require(new.optJSONObject("workouts") != null && new.optJSONObject("meta") != null) { "not a copy from this app" }
         File(c.filesDir, "fitness-before-restore.json").writeText(all(c))
+        // Everything restored counts as changed now, and anything not in the copy as deleted, so the backup follows.
+        val now = System.currentTimeMillis()
+        val old = load(c)
+        for (kind in old.keys()) {
+            val box = new.optJSONObject(kind) ?: JSONObject().also { new.put(kind, it) }
+            for (id in old.optJSONObject(kind)?.keys() ?: continue) if (!box.has(id) && kind != "pictures") box.put(id, JSONObject().put("gone", true))
+        }
+        for (kind in new.keys()) new.optJSONObject(kind)?.let { box -> for (id in box.keys()) box.optJSONObject(id)?.put("t", now) }
+        old.optJSONObject("pictures")?.let { new.put("pictures", it) }     // pictures aren't in a copy, so leave them alone
         data = new
         save(c)
+        Home.changed(c)
     }
+
+    /** [[kind, id, record], ...] for everything changed at or after a time. */
+    @Synchronized fun changedSince(c: Context, t: Long): JSONArray {
+        val out = JSONArray()
+        val d = load(c)
+        for (kind in d.keys()) {
+            val box = d.optJSONObject(kind) ?: continue
+            for (id in box.keys()) { val r = box.optJSONObject(id) ?: continue; if (r.optLong("t") >= t) out.put(JSONArray().put(kind).put(id).put(r)) }
+        }
+        return JSONArray(out.toString())        // a snapshot, so later changes can't alter it
+    }
+
+    /** Records from the backup: each replaces ours only if it is newer. */
+    @Synchronized fun merge(c: Context, records: JSONArray) {
+        val d = load(c)
+        for (i in 0 until records.length()) {
+            val r = records.getJSONArray(i)
+            val box = d.optJSONObject(r.getString(0)) ?: JSONObject().also { d.put(r.getString(0), it) }
+            val new = r.getJSONObject(2)
+            val old = box.optJSONObject(r.getString(1))
+            if (old != null && old.optLong("t") >= new.optLong("t")) continue
+            box.put(r.getString(1), new)
+            if (r.getString(0) == "pictures" && new.optBoolean("gone")) try { Pictures.delete(c, r.getString(1)) } catch (_: IllegalArgumentException) { }
+        }
+        save(c)
+    }
+
+    @Synchronized fun live(c: Context, kind: String): List<String> {
+        val box = load(c).optJSONObject(kind) ?: return emptyList()
+        return box.keys().asSequence().filter { !box.getJSONObject(it).optBoolean("gone") }.toList()
+    }
+
+    /** For tests: forget everything, as on a new phone. */
+    @Synchronized fun wipe(c: Context) { data = null; c.filesDir.listFiles()?.forEach { it.deleteRecursively() } }
 
     @Synchronized fun workoutsBetween(c: Context, from: String, to: String): Int {
         val s = load(c).optJSONObject("sessions") ?: return 0

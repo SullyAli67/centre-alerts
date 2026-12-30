@@ -48,12 +48,20 @@ class MainActivity : Activity() {
             WindowInsets.CONSUMED
         }
         setContentView(frame)
+        Home.plan(this)
     }
 
     /** The widget may have marked the day while the app was in the background. */
     override fun onResume() {
         super.onResume()
         refresh("")
+        Home.tell = { runOnUiThread { if (!isDestroyed) tell("onHome()") } }
+        if (Home.linked(this)) Home.sync(applicationContext)
+    }
+
+    override fun onPause() {
+        Home.tell = null
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -112,6 +120,12 @@ class MainActivity : Activity() {
             startActivityForResult(Intent(this@MainActivity, ScanActivity::class.java)
                 .putExtra(ScanActivity.MODE, mode).putExtra(ScanActivity.BACK, back), SCAN)
         }
+
+        @JavascriptInterface fun home(): String = Home.status(this@MainActivity)
+        @JavascriptInterface fun homeConnect() = Home.connect(applicationContext)
+        @JavascriptInterface fun homeCancel() = Home.stopAsking()
+        @JavascriptInterface fun homeSync() = Home.sync(applicationContext)
+        @JavascriptInterface fun homeLeave() = Home.leave(applicationContext)
 
         @JavascriptInterface fun picture(id: String, most: Int): String = Pictures.forScreen(this@MainActivity, id, most)
         @JavascriptInterface fun dropPicture(id: String) = Pictures.delete(this@MainActivity, id)

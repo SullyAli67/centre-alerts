@@ -9,7 +9,7 @@ import java.io.File
 
 /** Progress pictures: kept in the app's private folder, which other apps and the gallery can't see. */
 object Pictures {
-    private fun file(c: Context, id: String): File {
+    fun file(c: Context, id: String): File {
         require(id.matches(Regex("[a-z0-9]{4,24}")))
         return File(File(c.filesDir, "pictures").apply { mkdirs() }, "$id.jpg")
     }
@@ -18,6 +18,14 @@ object Pictures {
         val id = "p" + System.currentTimeMillis().toString(36)
         file(c, id).outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 88, it) }
         return id
+    }
+
+    /** A picture coming back from the backup. */
+    fun keep(c: Context, id: String, bytes: ByteArray) {
+        val to = file(c, id)
+        val spare = File(to.path + ".new")
+        spare.writeBytes(bytes)
+        spare.renameTo(to)
     }
 
     fun load(c: Context, id: String, most: Int): Bitmap? {
