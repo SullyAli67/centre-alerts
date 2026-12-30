@@ -16,9 +16,4 @@ t('weight line', () => {
   near(C.weeklyRate(p, '2026-12-28'), -0.7); a.equal(C.weeklyRate(p.slice(0, 3), '2026-12-28'), null); a.equal(C.weeklyRate(p, '2027-03-01'), null);
   const s = C.trend([{ d: '2026-12-01', kg: 90 }, { d: '2026-12-02', kg: 80 }]); near(s[1].t, 89);
 });
-t('patterns', () => {
-  const days = {}, pts = []; let kg = 90, m = '2026-10-05';
-  for (let w = 0; w < 9; w++) { const good = w % 2 ? 6 : 3; for (let i = 0; i < 7; i++) days[C.add(m, i)] = { s: i < good ? 'good' : 'off' }; kg += w ? (w % 2 ? -0.8 : 0.2) : 0; pts.push({ d: C.add(m, 2), kg }); m = C.add(m, 7); }
-  const r = C.pattern(days, [], pts, m, 'good'); a.equal(r.weeks, 8); near(r.more, -0.8); near(r.less, 0.2); a.equal(C.pattern(days, [], pts.slice(0, 4), m, 'good').mid, undefined);
-});
 t('lifts', () => { const l = C.lifts([{ date: '2026-12-02', sets: { Bench: [{ kg: 60, reps: 10 }, { kg: 70, reps: 1 }] } }, { date: '2026-12-01', sets: { Bench: [{ kg: 50, reps: 6 }], Plank: [{ kg: null, reps: 3 }] } }]); near(l.Bench[0].max, 60); near(l.Bench[1].max, 80); a.equal(l.Plank, undefined); });

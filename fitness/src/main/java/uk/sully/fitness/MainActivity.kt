@@ -96,6 +96,7 @@ class MainActivity : Activity() {
         val code = from.getStringExtra("code")
         when {
             code != null -> tell("onScan('code', ${JSONObject.quote(code)})")
+            from.getStringExtra("picture") != null -> tell("onPicture(${JSONObject.quote(from.getStringExtra("picture"))}, ${JSONObject.quote(from.getStringExtra(ScanActivity.BACK) ?: "{}")})")
             from.getBooleanExtra("denied", false) -> tell("onScan('denied')")
             from.getBooleanExtra("label", false) -> {
                 val file = File(cacheDir, ScanActivity.HANDOVER)
@@ -110,6 +111,15 @@ class MainActivity : Activity() {
             @Suppress("DEPRECATION")
             startActivityForResult(Intent(this@MainActivity, ScanActivity::class.java)
                 .putExtra(ScanActivity.MODE, mode).putExtra(ScanActivity.BACK, back), SCAN)
+        }
+
+        @JavascriptInterface fun picture(id: String, most: Int): String = Pictures.forScreen(this@MainActivity, id, most)
+        @JavascriptInterface fun dropPicture(id: String) = Pictures.delete(this@MainActivity, id)
+
+        /** While pictures are open: no screenshots, and a blank card in the recent apps list. */
+        @JavascriptInterface fun secret(on: Boolean) = runOnUiThread {
+            val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+            if (on) window.addFlags(flag) else window.clearFlags(flag)
         }
 
         @JavascriptInterface fun lookup(code: String) {

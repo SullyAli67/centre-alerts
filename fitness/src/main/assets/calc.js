@@ -67,21 +67,6 @@
     return { good, ok, off, closed: good + ok + off, workouts: sessions.filter(s => s.date >= mon && s.date <= end).length };
   }
 
-  /* Do weeks with more good days (or workouts) go with a falling weight?
-     Compares each full week's average weight with the week before. */
-  function pattern(days, sessions, points, now, field) {
-    const by = {};
-    points.forEach(p => { const m = monday(p.d); (by[m] = by[m] || []).push(p.kg); });
-    const rows = Object.keys(by).filter(m => m < monday(now) && by[add(m, -7)])
-      .map(m => ({ change: mean(by[m]) - mean(by[add(m, -7)]), ...weekCounts(days, sessions, m) }))
-      .filter(r => r.closed >= 4);
-    if (rows.length < 6) return { weeks: rows.length };
-    const sorted = rows.map(r => r[field]).sort((a, b) => a - b), mid = sorted[Math.floor(sorted.length / 2)];
-    const more = rows.filter(r => r[field] >= mid), less = rows.filter(r => r[field] < mid);
-    if (more.length < 2 || less.length < 2) return { weeks: rows.length, flat: true };
-    return { weeks: rows.length, mid, more: mean(more.map(r => r.change)), less: mean(less.map(r => r.change)) };
-  }
-
   function height(text) {
     const s = String(text).trim().toLowerCase();
     const ft = s.match(/^(\d)\s*(?:'|’|ft|feet|foot)\s*(\d{1,2}(?:\.\d)?)?\s*(?:"|”|''|in|inches)?$/);
@@ -89,6 +74,6 @@
     return cm >= 120 && cm <= 230 ? round(cm) : null;
   }
 
-  root.Calc = { key, parse, add, gap, today, monday, mean, round, trend, weeklyRate, bmi, cuts, bmiBand, waistBand, energy, oneMax, lifts, weekCounts, pattern, height };
+  root.Calc = { key, parse, add, gap, today, monday, mean, round, trend, weeklyRate, bmi, cuts, bmiBand, waistBand, energy, oneMax, lifts, weekCounts, height };
   if (typeof module !== 'undefined') module.exports = root.Calc;
 })(typeof window !== 'undefined' ? window : globalThis);

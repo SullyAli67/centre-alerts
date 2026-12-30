@@ -20,7 +20,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.11.1" }
       - name: Check the calculations
-        run: node --test fitness/test/calc.test.js fitness/test/label.test.js
+        run: node --test fitness/test/*.test.js
       - name: Get the signing key
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}

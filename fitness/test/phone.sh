@@ -22,7 +22,7 @@ adb shell am start -W -n $P/.ReadTest
 for i in $(seq 1 40); do sleep 2; adb shell run-as $P cat files/read.json > shots/read.json 2>/dev/null && [ -s shots/read.json ] && grep -q refused shots/read.json && break; done
 node fitness/test/read.check.js shots/read.json || BAD=1
 adb shell pm grant $P android.permission.CAMERA
-for mode in code label; do adb shell am start -W -n $P/.ScanActivity --es mode $mode -f 0x14008000; snap 7-camera-$mode 6; adb shell uiautomator dump /sdcard/ui.xml >/dev/null; echo "::notice::camera $mode shows: $(adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"' | tr '\n' ' ')"; done
+for mode in code label watch picture; do adb shell am start -W -n $P/.ScanActivity --es mode $mode -f 0x14008000; snap 7-camera-$mode 6; adb shell uiautomator dump /sdcard/ui.xml >/dev/null; echo "::notice::camera $mode shows: $(adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"' | tr '\n' ' ')"; done
 adb logcat -d > shots/log.txt
 if grep -E "FATAL EXCEPTION|Uncaught .*Error" shots/log.txt; then echo "::error::$(grep -A6 'FATAL EXCEPTION' shots/log.txt | cut -c1-300 | tr '\n' ' ')"; exit 1; fi
 [ -z "$BAD" ] && echo "::notice::Phone test passed"
