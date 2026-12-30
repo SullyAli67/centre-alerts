@@ -11,6 +11,7 @@ t('describing amounts', () => {
   const u = M.units({ per: 'g', size: '500 g', pieces: [['egg', 'eggs', 50]] }), g = i => u.find(x => x.id === i);
   a.equal(M.describe(g('piece0'), 1), '1 egg'); a.equal(M.describe(g('piece0'), 2.5), '2½ eggs'); a.equal(M.describe(g('piece0'), 0.5), 'half an egg');
   a.equal(M.describe(g('p4'), 2), 'half the pack'); a.equal(M.describe(g('p4'), 3), 'three quarters of the pack'); a.equal(M.describe(g('p3'), 3), 'the whole pack'); a.equal(M.describe(g('p2'), 3), '1.5 packs'); a.equal(M.describe(g('exact'), 85, 'g'), '85 g');
+  a.equal(M.describe({ one: 'half avocado', many: 'half avocados' }, 1), 'half an avocado'); a.equal(M.describe({ one: 'quarter cucumber', many: 'x' }, 1), 'a quarter of a cucumber');
   a.equal(M.step(g('piece0'), 1, -1), 0.5); a.equal(M.step(g('piece0'), 0.5, -1), 0.5); a.equal(M.step(g('p4'), 1, 1), 2);
 });
 t('plain words', () => { a.equal(M.words('salt', 0.05), 'Hardly any'); a.equal(M.words('sat', 45), "2.3 times a day's limit"); a.equal(M.words('protein', 24), "Half of a day's needs"); a.equal(M.words('sugar', 2), 'About half a teaspoon'); a.equal(M.words('sugar', 35), 'About 9 teaspoons'); a.equal(M.words('salt'), 'Not given'); });

@@ -37,6 +37,7 @@
   function describe(u, q, per) {
     if (u.kind === 'exact') return `${Math.round(q)} ${per}`;
     if (u.kind === 'pack') { const t = u.f * q, f = FRACTION.find(([v]) => Math.abs(v - t) < 0.01); return f ? f[1] : `${Math.round(t * 100) / 100} packs`; }
+    const portion = q === 1 && u.one.match(/^(half|quarter) (?!of )(.+)$/); if (portion) return `${portion[1] === 'half' ? 'half' : 'a quarter of'} ${/^[aeiou]/.test(portion[2]) ? 'an' : 'a'} ${portion[2]}`;
     return q < 1 ? `half ${/^[aeiou]/.test(u.one) ? 'an' : 'a'} ${u.one}` : `${half(q)} ${q > 1 ? u.many : u.one}`;
   }
   const chip = u => u.kind === 'exact' ? 'I know the weight' : u.kind === 'pack' ? { p8: '⅛ of pack', p4: '¼ of pack', p3: '⅓ of pack', p2: '½ of pack', p1: 'Whole pack' }[u.id] : u.one[0].toUpperCase() + u.one.slice(1);
