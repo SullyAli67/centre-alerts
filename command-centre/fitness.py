@@ -145,7 +145,7 @@ class Fitness:
     def ask(self, wanted):
         theirs, name = int(str(wanted["number"]), 16), re.sub(r"[^\w .+-]", "", str(wanted.get("name", "")))[:40] or "A phone"
         with self.lock:
-            if self.asking and time.time() - self.asking["at"] < 20:
+            if self.asking and not self.asking["ok"] and time.time() - self.asking["at"] < 20:
                 return None          # one at a time, so nobody can flood your Telegram
             mine = secrets.randbits(512) | 1
             key = agree(theirs, mine)

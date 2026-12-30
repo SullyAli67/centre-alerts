@@ -37,6 +37,8 @@ assert state(ident) == "wait" and box(key, "sync", {})[0] == 403, "nothing befor
 for cmd in ("fitness", "fitnessallow"): Msg.said.clear(); bot.commands[cmd][0](Msg(-770000001), ""); assert "own Telegram" in Msg.said[-1]
 assert state(ident) == "wait", "Amaanah cannot approve"
 assert "connected" in run("fitnessallow") and state(ident) == "yes" and "Nothing is asking" in run("fitnessallow")
+assert http("/ask", json.dumps({"number": "%x" % pow(2, 99**50, F.PRIME)}).encode())[0] == 200, "a new request straight after an approved one"
+assert box(key, "sync", {})[0] == 200, "the connected phone keeps working meanwhile"
 c, h, _ = box(key, "sync", {"since": 0, "records": [["days", "2026-12-30", {"s": "good", "t": 100}], ["pictures", "pabc1", {"date": "x", "t": 100}], ["../x", "a", {"t": 1}]]})
 assert h["records"] == [] and h["rev"] == 2, h
 assert box(key, "sync", {"since": 0})[1]["records"] == [["days", "2026-12-30", {"s": "good", "t": 100}], ["pictures", "pabc1", {"date": "x", "t": 100}]]
